@@ -34,11 +34,10 @@
 - 附件与 Agent 产物：上传 `.txt/.md/.docx` 提取上下文，`create_docx / create_pptx / create_pdf / create_xlsx` 生成可下载文件
 - 会话与消息写入 SQLite，服务重启后历史仍在
 - 一问一答的提问与回复**在同一个事务里落库**：写失败时整轮回滚，不会留下半轮对话
-- 网页聊天界面：会话列表（消息数 + 最近时间）、历史消息、新建 / 切换 / 清空、
-  逐字输出、Markdown 渲染、深浅色主题
-- 中英文一键切换（`EN` / `中`），界面文案、空状态、提示与 toast 同步切换
-- 独立「背景颜色」面板：经典蓝 / 樱花粉 / 青绿色 / 樱花青绿渐变，和深浅色互不冲突
-- 侧边栏品牌、欢迎页、助手头像与 favicon 使用鲸鱼娘图标
+- 网页聊天界面（默认 Vue 3 构建）：会话列表（消息数 + 最近时间）、历史消息、新建 / 切换 / 清空、
+  逐字输出、代码块渲染与复制、深浅色主题、Agent 步骤/来源、附件与文件卡片、实时耗时
+- 旧版单文件页（`frontend/dist` 缺失时的兜底，由 `backend/webui/` 构建）保留中英文切换、
+  背景颜色与鲸鱼娘图标，详见「旧版兜底页」一节
 - 115 个离线测试
 
 ## 第八次作业新增：Agent 与搜索
@@ -470,9 +469,9 @@ curl.exe -N -X POST http://127.0.0.1:8000/chat/stream -H "Content-Type: applicat
 curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: application/json" -d "{\"word\":\"apple\"}"
 ~~~
 
-## 网页聊天界面
+## 旧版兜底页（`frontend/dist` 缺失时）
 
-打开 <http://127.0.0.1:8000/> 即可，不需要安装前端工具，也不加载任何 CDN：
+默认界面是 Vue 3 构建（见 `frontend/README.md`）。当 `frontend/dist` 不存在时，打开 <http://127.0.0.1:8000/> 会回退到由 `backend/webui/` 构建的旧单文件页，不需要前端工具、也不加载 CDN；旧页功能如下：
 
 - 左侧会话列表：显示首条提问、消息数、最近更新时间；点击切换，悬停 **×** 删除
 - 中间对话区：用户消息靠右，助手回复靠左逐字流出（走 `POST /chat/stream`）
@@ -501,12 +500,13 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 | `CHATBOT_GLM_API_KEY` / `CHATBOT_GLM_BASE_URL` / `CHATBOT_GLM_MODEL` | 无 / `https://open.bigmodel.cn/api/paas/v4` / `glm-5.4` | 智谱 GLM |
 | `CHATBOT_QWEN_API_KEY` / `CHATBOT_QWEN_BASE_URL` / `CHATBOT_QWEN_MODEL` | 无 / `https://dashscope.aliyuncs.com/compatible-mode/v1` / `qwen-plus` | 通义千问 |
 | `CHATBOT_TEMPERATURE` | `0.7` | 采样温度，范围 0–2 |
-| `CHATBOT_MAX_HISTORY` | `20` | 命令行版保留的最近轮数 |
+| `CHATBOT_MAX_HISTORY` | `20` | **预留项**：设计用于限制带入模型的历史轮数，当前版本未消费（实际传入完整历史） |
 | `CHATBOT_DB_PATH` | `chat.db` | SQLite 数据库文件路径 |
 | `CHATBOT_FILES_DIR` | `files` | 上传附件与生成产物的落盘目录（生产环境 `/srv/chatbot/data/files`） |
 | `CHATBOT_UPLOAD_MAX_BYTES` | `10485760` | 单个上传文件最大字节数（10MB） |
 | `CHATBOT_UPLOAD_MAX_CHARS` | `12000` | 每个上传文件提取正文的最大字符数 |
 | `CHATBOT_MAX_ATTACHMENTS` | `3` | 单条消息最多携带的附件数 |
+| `CHATBOT_SEARCH_COUNT` | `3` | **预留项**：当前版本未消费；搜索默认条数由工具参数缺省值决定，范围 1–5 |
 
 ## 测试
 

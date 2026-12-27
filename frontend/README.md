@@ -32,10 +32,10 @@ npm run preview
 
 | store | 内容 |
 | --- | --- |
-| `stores/chat.js` | State：会话、当前会话、消息、loading/error/sending、agentMode、providers/provider（写 localStorage）、adminRequired、pendingFiles/uploading、steps/sources；Getter：标题、条数、筛选后的会话、`modelLabel / providerOptions / composerPlaceholder / fileCount`；Action：`loadProviders / setProvider / loadSessions / loadMessages / uploadFiles / removePendingFile / newSession / removeSession / send / stop / toggleAgent` |
+| `stores/chat.js` | State：会话、当前会话、消息、loading/error/sending、agentMode、providers、provider（选中的 provider 写 localStorage）、adminRequired、pendingFiles/uploading、steps/sources；Getter：标题、条数、筛选后的会话、`modelLabel / providerOptions / composerPlaceholder / fileCount`；Action：`loadProviders / setProvider / loadSessions / loadMessages / uploadFiles / removePendingFile / newSession / removeSession / send / stop / toggleAgent` |
 | `stores/ui.js` | 主题（深/浅，写 localStorage）与侧栏开合 |
 
-约定：**组件不直接改 state**，一律调 Action；前端状态只是缓存，刷新以后端为准。
+约定：**组件不直接改业务 state**，一律调 Action；例外是侧栏搜索词 `search` 通过 `v-model` 直接写入。前端状态只是缓存，刷新以后端为准。
 切换会话时用「序号牌」丢弃迟到的旧响应，避免 A 会话的结果盖到 B 会话上。
 
 ## 目录
@@ -71,15 +71,15 @@ src/
 
 - **API 密钥**：顶栏“API 密钥”按钮打开弹窗；按供应商输入 Key（密码框，不回显），保存或清除运行时 Key。
   弹窗通过 `GET /api/providers` 读取 `key_source` 与 `admin_required`；未配置服务端 `CHATBOT_ADMIN_TOKEN` 时整块锁定，
-  配置后需要在弹窗输入管理员口令（只存 sessionStorage），通过 `X-Admin-Token` 请求头提交，输入框保存成功后清空；
+  配置后需要在弹窗输入管理员口令（只存 sessionStorage，关闭标签页即失效），通过 `X-Admin-Token` 请求头提交；Key 输入框在保存成功后清空，管理员口令保留在弹窗中；
 - **模型切换**：输入区上方的 `n-select` 读取 `GET /api/providers`；未配置 Key 的供应商置灰，选择写入 localStorage。发送时把 `provider` 传给 `/chat/stream` 或 `/agent`，切换供应商不会丢当前会话历史；
-- **附件上传**：输入框回形针选择 `.txt / .md / .docx`（最多 3 个、单个 10MB），先调 `POST /api/files` 上传，再在发送时带 `attachment_ids`；失败时附件放回待发送区，输入文本回填；
+- **附件上传**：输入框回形针选择 `.txt / .md / .docx`；前端限制最多 3 个并校验扩展名，10MB 由后端校验（改限制需同步前端）。先调 `POST /api/files` 上传，再在发送时带 `attachment_ids`；非中止失败时附件放回待发送区，输入文本由视图回填；用户主动停止时不回填输入；
 - **文件产物**：Agent 返回的 `files` 渲染在回复下方，点击卡片下载；上传附件在用户消息下方显示；刷新会话时由 `GET /api/sessions/{id}/messages` 返回的 `files` 恢复；
-- **耗时反馈**：发送期间显示“正在处理… 已用 N 秒”（100ms 刷新），结束后消息元信息显示“用时 X s”（后端响应同时带 `elapsed_ms`）；
+- **耗时反馈**：发送期间显示“正在处理… X.Xs”（100ms 刷新），结束后消息元信息显示“用时 …”（＜1 s 显示 ms，否则保留一位小数秒）；Agent 用服务端 `elapsed_ms`，普通流式用客户端耗时，均不持久化；
 - **Agent 开关**：关闭时走 `/chat/stream`（流式），开启时走 `/agent`（整包返回，可调用搜索与文件工具）；
 - **过程与来源**：响应里的 `steps` / `sources` 渲染在最后一条回复下方，来源链接新窗口打开；
-- **停止**：两种模式都用 `AbortController`，已生成的内容保留；
-- **错误分流**：404 提示会话不存在，502/503 提示服务异常，网络错误提示服务无法连接；重试按钮只在可重试时给；
+- **停止**：两种模式都用 `AbortController` 中止浏览器等待，已生成的内容保留；Agent 服务端同步调用不会被真正取消，可能继续落库；用户主动停止不追加“回复可能不完整”，仅非中止的连接错误且已有内容时才追加；
+- **错误分流**：404 提示会话不存在，502/503 提示服务异常，网络错误提示服务无法连接；错误条的“重试/重新连接”只重新拉取会话与当前历史，不自动重发上一条；首次离线且无会话时 `newSession()` 会清空 error，只剩侧栏“服务未连接”；发送中切换会话可能残留旧 trace（已知边界）；
 - **自动滚动**：新消息、Agent 过程或文件卡片出现时滚到底部；
 - **窄屏**：≤960px 侧栏变抽屉，输入区与提示条收窄。
 
@@ -97,4 +97,4 @@ src/
 | 普通发送 | `POST /api/chat/stream` |
 | Agent 发送 | `POST /api/agent`（返回 `reply + steps + sources + files + elapsed_ms`） |
 | 删除会话 | `DELETE /api/sessions/{id}` |
-| 连接状态 | 任一请求成功即在线，失败切红并提示 |
+| 连接状态 | 会话加载与发送请求会更新 `online`；列表/发送失败显示错误条，首次离线无会话时仅侧栏提示未连接；`SessionsView` 无独立错误/离线 UI |
