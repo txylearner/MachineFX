@@ -30,11 +30,13 @@ class ChatService:
         settings: Settings,
         client: OpenAI | None = None,
         clients: Mapping[str, Any] | None = None,
+        provider_keys: Mapping[str, str] | None = None,
     ) -> None:
         self._repository = repository
         self._settings = settings
         self._client = client
         self._clients = dict(clients or {})
+        self._provider_keys = dict(provider_keys or {})
 
     @staticmethod
     def _clean(session_id: str, message: str) -> tuple[str, str]:
@@ -51,6 +53,7 @@ class ChatService:
         return resolve_model(
             self._settings,
             provider_id,
+            key_overrides=self._provider_keys,
             client=self._client,
             clients=self._clients,
         )

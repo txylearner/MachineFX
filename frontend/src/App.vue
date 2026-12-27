@@ -1,14 +1,16 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
 import { darkTheme, NConfigProvider, NMessageProvider } from 'naive-ui'
-import { Moon, Sparkles, Sun } from 'lucide-vue-next'
+import { KeyRound, Moon, Sparkles, Sun } from 'lucide-vue-next'
 
+import ProviderKeyModal from './components/ProviderKeyModal.vue'
 import { createThemeOverrides } from './theme'
 import { useUiStore } from './stores/ui'
 
 const ui = useUiStore()
 const themeOverrides = computed(() => createThemeOverrides(ui.isDark))
+const showKeys = ref(false)
 </script>
 
 <template>
@@ -29,6 +31,16 @@ const themeOverrides = computed(() => createThemeOverrides(ui.isDark))
           <span class="nav-spacer" />
           <span class="nav-tag">Vue 3 · Router · Pinia</span>
           <button
+            class="key-entry"
+            type="button"
+            aria-label="API 密钥"
+            title="配置各模型供应商的 API 密钥"
+            @click="showKeys = true"
+          >
+            <KeyRound :size="14" />
+            <span>API 密钥</span>
+          </button>
+          <button
             class="icon-btn"
             :aria-label="ui.isDark ? '切换到浅色' : '切换到深色'"
             @click="ui.toggleTheme()"
@@ -42,6 +54,7 @@ const themeOverrides = computed(() => createThemeOverrides(ui.isDark))
           <router-view />
         </main>
       </div>
+      <ProviderKeyModal v-model:show="showKeys" />
     </n-message-provider>
   </n-config-provider>
 </template>
@@ -131,6 +144,25 @@ html[data-theme='light'] .topnav {
   color: var(--text-3);
 }
 
+.key-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text-2);
+  background: var(--panel-2);
+  font-size: 11.5px;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.key-entry:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
 .page {
   flex: 1;
   min-height: 0;
@@ -147,6 +179,12 @@ html[data-theme='light'] .topnav {
   .topnav {
     padding: 0 12px;
     gap: 8px;
+  }
+  .key-entry {
+    padding: 0 9px;
+  }
+  .key-entry span {
+    display: none;
   }
 }
 </style>

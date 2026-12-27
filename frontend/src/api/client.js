@@ -63,6 +63,21 @@ export const api = {
   /** GET /api/providers -> 可选模型供应商、默认供应商与可用状态（不含任何密钥） */
   listProviders: () => request('/providers'),
 
+  /** PUT /api/providers/{id}/key：写入服务端；响应与页面都不会回显 Key */
+  saveProviderKey: (providerId, apiKey, adminToken) =>
+    request(`/providers/${encode(providerId)}/key`, {
+      method: 'PUT',
+      headers: adminToken ? { 'X-Admin-Token': adminToken } : {},
+      body: JSON.stringify({ api_key: apiKey }),
+    }),
+
+  /** DELETE /api/providers/{id}/key：清除界面保存的 Key，回退到环境变量 */
+  clearProviderKey: (providerId, adminToken) =>
+    request(`/providers/${encode(providerId)}/key`, {
+      method: 'DELETE',
+      headers: adminToken ? { 'X-Admin-Token': adminToken } : {},
+    }),
+
   /** DELETE /api/sessions/{id}：不存在也当成功 */
   async deleteSession(sessionId) {
     const response = await fetch(`${BASE}/sessions/${encode(sessionId)}`, { method: 'DELETE' })

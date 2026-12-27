@@ -11,6 +11,8 @@ from typing import Any
 from fastapi import Depends, Request
 
 from ..core.config import get_settings
+from ..llm.key_store import FileProviderKeyStore
+from ..llm.providers import resolve_provider
 from ..repositories.search_repository import (
     DeepSeekSearchRepository,
     SearchRepository,
@@ -39,28 +41,64 @@ def get_model_clients(request: Request) -> dict[str, Any]:
     return getattr(request.app.state, "model_clients", None) or {}
 
 
+def get_provider_key_store(request: Request) -> FileProviderKeyStore:
+    """取运行时密钥存储；lifespan 已初始化，直接调用时兜底创建。"""
+    store = getattr(request.app.state, "provider_key_store", None)
+    if store is None:
+        store = FileProviderKeyStore(get_settings().provider_keys_path)
+        request.app.state.provider_key_store = store
+    return store
+
+
+def get_provider_keys(request: Request) -> dict[str, str]:
+    """本次请求使用的运行时 Key 覆盖表（只读快照）。"""
+    return get_provider_key_store(request).keys()
+
+
 def get_chat_service(
     repository: SessionRepository = Depends(get_repository),
     client=Depends(get_model_client),
     clients=Depends(get_model_clients),
+    provider_keys=Depends(get_provider_keys),
 ) -> ChatService:
-    return ChatService(repository, get_settings(), client=client, clients=clients)
+    return ChatService(
+        repository,
+        get_settings(),
+        client=client,
+        clients=clients,
+        provider_keys=provider_keys,
+    )
 
 
 def get_study_service(
     client=Depends(get_model_client),
     clients=Depends(get_model_clients),
+    provider_keys=Depends(get_provider_keys),
 ) -> StudyService:
-    return StudyService(get_settings(), client=client, clients=clients)
+    return StudyService(
+        get_settings(), client=client, clients=clients, provider_keys=provider_keys
+    )
 
 
-def get_search_repository(request: Request) -> SearchRepository:
-    """搜索仓库：测试里用 app.dependency_overrides 换成返回固定结果的替身。"""
+def get_search_repository(
+    request: Request,
+    provider_keys: dict[str, str] = Depends(get_provider_keys),
+) -> SearchRepository:
+    """搜索仓库：测试里用 app.dependency_overrides 换成返回固定结果的替身。
+
+    不在 app.state 缓存默认仓库：前端改了 DeepSeek 的运行时 Key 后，
+    下一次 Agent 搜索必须立即用上新 Key。
+    """
     repository = getattr(request.app.state, "search_repository", None)
-    if repository is None:
-        repository = DeepSeekSearchRepository.from_settings(get_settings())
-        request.app.state.search_repository = repository
-    return repository
+    if repository is not None:
+        return repository
+    settings = get_settings()
+    provider = resolve_provider(settings, "deepseek", key_overrides=provider_keys)
+    return DeepSeekSearchRepository(
+        provider.api_key_value,
+        url=settings.search_url,
+        timeout=settings.search_timeout,
+    )
 
 
 def get_agent_service(
@@ -68,7 +106,13 @@ def get_agent_service(
     client=Depends(get_model_client),
     clients=Depends(get_model_clients),
     search: SearchRepository = Depends(get_search_repository),
+    provider_keys=Depends(get_provider_keys),
 ) -> AgentService:
     return AgentService(
-        repository, get_settings(), client=client, search=search, clients=clients
+        repository,
+        get_settings(),
+        client=client,
+        search=search,
+        clients=clients,
+        provider_keys=provider_keys,
     )

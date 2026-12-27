@@ -32,7 +32,7 @@ npm run preview
 
 | store | 内容 |
 | --- | --- |
-| `stores/chat.js` | State：会话、当前会话、消息、loading/error/sending、agentMode、providers/provider（写 localStorage）、steps/sources；Getter：标题、条数、筛选后的会话、`modelLabel / providerOptions / composerPlaceholder`；Action：`loadProviders / setProvider / loadSessions / loadMessages / newSession / removeSession / send / stop / toggleAgent` |
+| `stores/chat.js` | State：会话、当前会话、消息、loading/error/sending、agentMode、providers/provider（写 localStorage）、adminRequired、steps/sources；Getter：标题、条数、筛选后的会话、`modelLabel / providerOptions / composerPlaceholder`；Action：`loadProviders / setProvider / loadSessions / loadMessages / newSession / removeSession / send / stop / toggleAgent` |
 | `stores/ui.js` | 主题（深/浅，写 localStorage）与侧栏开合 |
 
 约定：**组件不直接改 state**，一律调 Action；前端状态只是缓存，刷新以后端为准。
@@ -43,7 +43,7 @@ npm run preview
 ```text
 src/
 ├── main.js                 # createApp + Pinia + Router
-├── App.vue                 # 顶部导航（router-link）+ <router-view> + Naive UI Provider
+├── App.vue                 # 顶部导航（router-link + API 密钥按钮）+ <router-view> + Naive UI Provider
 ├── theme.js                # Naive UI 主题变量（亮/暗）
 ├── assets/main.css         # 设计变量与全局样式
 ├── api/client.js           # 统一 base、统一错误（ApiError.status）、各接口
@@ -62,11 +62,15 @@ src/
     ├── MessageBubble.vue   # 气泡、代码块、复制、流式光标
     ├── ChatComposer.vue    # 输入区：Enter 发送、Shift+Enter 换行、生成中变「停止」
     ├── EmptyState.vue      # 空状态与示例话题
-    └── AgentSteps.vue      # steps（已搜索：关键词 + 条数）与 sources（可点击链接）
+    ├── AgentSteps.vue      # steps（已搜索：关键词 + 条数）与 sources（可点击链接）
+    └── ProviderKeyModal.vue # 顶栏 API 密钥弹窗：逐家填写/清除、管理员口令、状态标签
 ```
 
 ## 交互要点
 
+- **API 密钥**：顶栏“API 密钥”按钮打开弹窗；按供应商输入 Key（密码框，不回显），保存或清除运行时 Key。
+  弹窗通过 `GET /api/providers` 读取 `key_source` 与 `admin_required`；未配置服务端 `CHATBOT_ADMIN_TOKEN` 时整块锁定，
+  配置后需要在弹窗输入管理员口令（只存 sessionStorage），通过 `X-Admin-Token` 请求头提交，输入框保存成功后清空；
 - **模型切换**：输入区上方的 `n-select` 读取 `GET /api/providers`；未配置 Key 的供应商置灰，选择写入 localStorage。发送时把 `provider` 传给 `/chat/stream` 或 `/agent`，切换供应商不会丢当前会话历史；
 - **Agent 开关**：关闭时走 `/chat/stream`（流式），开启时走 `/agent`（整包返回）；
 - **等待提示**：Agent 运行期间先显示「正在思考…」，1.8 秒后切「正在搜索…」；
@@ -81,6 +85,8 @@ src/
 | 前端动作 | 接口 |
 | --- | --- |
 | 模型目录 | `GET /api/providers` |
+| 保存供应商密钥 | `PUT /api/providers/{id}/key`（`X-Admin-Token`） |
+| 清除供应商密钥 | `DELETE /api/providers/{id}/key`（`X-Admin-Token`） |
 | 会话列表 | `GET /api/sessions/overview` |
 | 打开会话 | `GET /api/sessions/{id}/messages` |
 | 普通发送 | `POST /api/chat/stream` |

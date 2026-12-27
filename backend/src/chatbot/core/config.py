@@ -27,6 +27,10 @@ class Settings(BaseSettings):
 
     # ---- 模型供应商 ----
     default_provider: str = "deepseek"
+    # 前端保存的供应商 Key 存放位置（服务端文件，已加入 .gitignore）
+    provider_keys_path: str = "provider_keys.json"
+    # 前端修改供应商密钥时需要携带 X-Admin-Token；为空则前端密钥管理锁定
+    admin_token: SecretStr | None = None
 
     # DeepSeek 沿用旧变量名（CHATBOT_API_KEY / CHATBOT_BASE_URL / CHATBOT_MODEL），
     # 已有 .env 不需要迁移。其余供应商各自使用 CHATBOT_<NAME>_* 变量。
@@ -73,6 +77,11 @@ class Settings(BaseSettings):
     def api_key_value(self) -> str:
         """DeepSeek Key 的明文；未配置时为空串，绝不用于日志或响应。"""
         return self.api_key.get_secret_value() if self.api_key else ""
+
+    @property
+    def admin_token_value(self) -> str:
+        """管理员口令明文；未配置时为空串，只用于请求头比对。"""
+        return self.admin_token.get_secret_value() if self.admin_token else ""
 
 
 @lru_cache

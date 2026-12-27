@@ -20,10 +20,12 @@ class StudyService:
         settings: Settings,
         client: OpenAI | None = None,
         clients: Mapping[str, Any] | None = None,
+        provider_keys: Mapping[str, str] | None = None,
     ) -> None:
         self._settings = settings
         self._client = client
         self._clients = dict(clients or {})
+        self._provider_keys = dict(provider_keys or {})
 
     def explain(self, word: str, provider_id: str | None = None) -> str:
         word = word.strip()
@@ -32,6 +34,7 @@ class StudyService:
         provider, client = resolve_model(
             self._settings,
             provider_id,
+            key_overrides=self._provider_keys,
             client=self._client,
             clients=self._clients,
         )

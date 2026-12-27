@@ -22,6 +22,7 @@ from . import __version__
 from .api.router import router as api_router
 from .core.config import get_settings
 from .core.exceptions import ChatbotError
+from .llm.key_store import FileProviderKeyStore
 from .repositories.session_repository import SQLiteSessionRepository
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -41,9 +42,13 @@ def resolve_frontend_dir() -> Path | None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """启动时准备好的仓库；测试里会提前注入临时仓库。"""
+    """启动时准备好的仓库与密钥存储；测试里会提前注入临时对象。"""
     if app.state.repository is None:
         app.state.repository = SQLiteSessionRepository(get_settings().db_path)
+    if app.state.provider_key_store is None:
+        app.state.provider_key_store = FileProviderKeyStore(
+            get_settings().provider_keys_path
+        )
     yield
 
 
@@ -60,6 +65,7 @@ def create_app(*, frontend_dir: Path | None = None) -> FastAPI:
     application.state.model_client = None
     application.state.model_clients = {}
     application.state.search_repository = None
+    application.state.provider_key_store = None
 
     application.include_router(api_router)
     # 同一套接口再挂一份 /api 前缀：前端开发期走 Vite 代理 /api（不必 rewrite），

@@ -45,6 +45,10 @@ Thumbs.db
 *.db-wal
 *.db-shm
 
+# 前端保存的供应商 API 密钥（服务端运行时文件，禁止提交）
+provider_keys.json
+provider_keys.json.tmp
+
 # 课程材料与本地笔记（不提交）
 *.pdf
 操作步骤.md

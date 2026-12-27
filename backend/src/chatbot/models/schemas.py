@@ -53,11 +53,19 @@ class ProviderInfo(BaseModel):
     model: str
     available: bool
     is_default: bool
+    key_source: str | None = None
 
 
 class ProvidersResponse(BaseModel):
     default_provider: str
     providers: list[ProviderInfo]
+    admin_required: bool = False
+
+
+class ProviderKeyRequest(BaseModel):
+    """只用于写入：API Key 从请求体进入服务端，任何响应都不会回显。"""
+
+    api_key: str = Field(min_length=1, max_length=512, description="供应商 API Key")
 
 
 class AgentResponse(BaseModel):

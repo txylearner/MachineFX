@@ -5,7 +5,8 @@
 
 - `backend/`：FastAPI + SQLAlchemy + SQLite；新增 `search_web` 工具与 `POST /agent` 最多 5 轮的循环
 - `frontend/`：Vue 3 + Vite + Vue Router + Pinia + Naive UI；`/chat/:sessionId?`、`/about` 与 404 页
-- 多模型切换：DeepSeek / Kimi / 智谱 GLM / 通义千问 通过服务端配置接入，前端模型选择器切换，默认仍为 DeepSeek
+- 多模型切换：DeepSeek / Kimi / 智谱 GLM / 通义千问 通过服务端配置接入，前端模型选择器切换，默认仍为 DeepSeek；
+  顶栏“API 密钥”按钮可在网页填写各家 Key（服务端保存、只写不回显、需管理员口令）
 
 后端是一个标准的 **src 布局** Python 项目：`backend/src/chatbot/` 是包，`backend/tests/` 与它平级，
 `backend/pyproject.toml` 是唯一配置源；先 `pip install -e ".[dev]"` 才能 import（不再用 `pythonpath` 兜底）。
@@ -89,6 +90,7 @@ python -m uvicorn chatbot.app:app --host 127.0.0.1 --port 8000
 | DELETE | `/sessions/{id}` | 删除会话（原有） |
 | POST | `/study/word` | 单词讲解（原有） |
 | GET | `/providers` | 模型供应商与可用状态（不含密钥） |
+| PUT / DELETE | `/providers/{id}/key` | 保存 / 清除某供应商的界面 Key（需 `X-Admin-Token`） |
 | GET | `/health`、`/docs`、`/openapi.json` | 系统 |
 
 所有接口在 `/api` 前缀下再挂一份（`/api/agent`、`/api/sessions` …，不重复进 OpenAPI），
@@ -115,11 +117,14 @@ python -m uvicorn chatbot.app:app --host 127.0.0.1 --port 8000
 支持 `deepseek`、`kimi`、`glm`、`qwen` 四个供应商。请求体可以带可选的 `provider` 字段，
 不传时使用 `CHATBOT_DEFAULT_PROVIDER`（默认 `deepseek`）；旧请求无需修改。
 
-- 服务端只从环境变量读取各家 Key：DeepSeek 沿用 `CHATBOT_API_KEY`，其余为
+-- 服务端 Key 来源：前端弹窗保存的运行时 Key 优先，其次环境变量。DeepSeek 沿用 `CHATBOT_API_KEY`，其余为
   `CHATBOT_KIMI_API_KEY`、`CHATBOT_GLM_API_KEY`、`CHATBOT_QWEN_API_KEY`；
   模型名与接口地址也都能用 `.env` 覆盖，完整清单见 `backend/.env.example`。
 - 前端只传供应商 ID，`GET /providers` 只返回展示名、模型名和是否可用，不含 Key 或 base_url。
   输入区上方的“模型”下拉框把未配置的供应商置灰，选择写入 localStorage；普通聊天、流式与 Agent 共用这次选择。
+- 顶栏“API 密钥”打开配置弹窗：逐家填写 Key、保存或清除（清除后回退到环境变量），接口和页面都不回显明文。
+  写入接口要求管理员口令：先在服务端 `.env` 设置 `CHATBOT_ADMIN_TOKEN`，弹窗里输入同一口令；
+  未设置时密钥管理锁定。前端保存的 Key 落在 `backend/provider_keys.json`（已加入 `.gitignore`）。
 - 未知供应商返回 400，未配置 Key 的供应商返回 503，且都不会写入历史；切换供应商后同一会话仍共享历史。
 - Agent 的搜索工具仍走 DeepSeek 搜索接口，因此使用 Agent 时还需要 `CHATBOT_API_KEY`。
 
@@ -127,10 +132,10 @@ python -m uvicorn chatbot.app:app --host 127.0.0.1 --port 8000
 
 ```powershell
 cd backend
-python -m pytest -q          # 90 条，全部离线（假模型 + 替身搜索）
+python -m pytest -q          # 103 条，全部离线（假模型 + 替身搜索）
 ```
 
-`tests/unit` 覆盖 Agent 循环、搜索结果归一化与供应商注册表；`tests/integration` 覆盖接口、事务、会话、静态托管与多模型路由。
+`tests/unit` 覆盖 Agent 循环、搜索结果归一化、供应商注册表与密钥文件存储；`tests/integration` 覆盖接口、事务、会话、静态托管、多模型路由与密钥管理权限。
 
 ## 两个 PR
 
@@ -150,4 +155,4 @@ python -m pytest -q          # 90 条，全部离线（假模型 + 替身搜索�
 
 ## 仓库卫生
 
-`.gitignore` 已忽略 `node_modules/`、`dist/`、`.env`、`*.db`、`__pycache__/`。
+`.gitignore` 已忽略 `node_modules/`、`dist/`、`.env`、`*.db`、`__pycache__/`，以及前端保存密钥的 `provider_keys.json`。

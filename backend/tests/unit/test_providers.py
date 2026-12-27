@@ -89,3 +89,24 @@ def test_create_client_uses_provider_endpoint_and_key(monkeypatch) -> None:
         "base_url": "https://kimi.example/v1",
         "timeout": 12.5,
     }
+
+
+def test_runtime_override_wins_and_reports_key_source() -> None:
+    settings = _settings(api_key="sk-env-deepseek", kimi_api_key="sk-env-kimi")
+
+    providers = build_providers(
+        settings,
+        {"kimi": "sk-runtime-kimi", "glm": "sk-runtime-glm"},
+    )
+
+    assert providers["kimi"].api_key_value == "sk-runtime-kimi"
+    assert providers["kimi"].key_source == "runtime"
+    assert providers["glm"].available is True
+    assert providers["glm"].key_source == "runtime"
+    assert providers["deepseek"].key_source == "env"
+    assert providers["qwen"].key_source is None
+
+    views = {item["id"]: item for item in provider_views(settings, {"kimi": "sk-runtime-kimi"})}
+    assert views["kimi"]["key_source"] == "runtime"
+    assert views["kimi"]["available"] is True
+    assert "sk-runtime" not in str(views)

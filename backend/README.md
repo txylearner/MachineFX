@@ -18,7 +18,7 @@
 | 一轮对话的用户消息与助手回复写在同一事务 | `services/chat_service.py` + `append_turn()` |
 | 历史消息按关键词查询（ORM 查询表达式） | `api/sessions.py`、`repositories/session_repository.py` |
 | 网页里能搜历史消息 | `webui/js/app.js` + `search-bar` 样式 |
-| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 90 个用例 |
+| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 103 个用例 |
 | README 说明模型与数据表的对应关系，并给出 ORM 查询对应的 SQL | 本文「数据库」一节 |
 
 ## 功能
@@ -30,6 +30,7 @@
 - `POST /study/word` 学习功能：英语单词讲解
 - 多模型切换：`/chat`、`/chat/stream`、`/agent`、`/study/word` 支持可选 `provider`
   （`deepseek / kimi / glm / qwen`，默认 DeepSeek）；`GET /providers` 返回可用状态且不含密钥
+- 前端「API 密钥」弹窗：按供应商填写 / 清除 Key，服务端保存、只写不回显；写入需管理员口令
 - 会话与消息写入 SQLite，服务重启后历史仍在
 - 一问一答的提问与回复**在同一个事务里落库**：写失败时整轮回滚，不会留下半轮对话
 - 网页聊天界面：会话列表（消息数 + 最近时间）、历史消息、新建 / 切换 / 清空、
@@ -37,7 +38,7 @@
 - 中英文一键切换（`EN` / `中`），界面文案、空状态、提示与 toast 同步切换
 - 独立「背景颜色」面板：经典蓝 / 樱花粉 / 青绿色 / 樱花青绿渐变，和深浅色互不冲突
 - 侧边栏品牌、欢迎页、助手头像与 favicon 使用鲸鱼娘图标
-- 90 个离线测试
+- 103 个离线测试
 
 ## 第八次作业新增：Agent 与搜索
 
@@ -74,7 +75,7 @@
 ### 测试
 
 ```powershell
-python -m pytest -q                 # 90 条，全部离线
+python -m pytest -q                 # 103 条，全部离线
 python -m pytest tests/unit -q      # 循环与搜索归一化
 python -m pytest tests/integration -q
 ```
@@ -88,6 +89,16 @@ python -m pytest tests/integration -q
 
 所有接口额外挂在 `/api` 下（`/api/agent`、`/api/sessions` …，`include_in_schema=False`），
 前端开发代理与生产托管共用同一个 base，Vite 不需要 rewrite。
+
+## 前端 API 密钥管理
+
+- 顶栏「API 密钥」弹窗通过 `PUT /providers/{provider_id}/key` 保存、`DELETE` 清除；
+  `GET /providers` 额外返回 `key_source`（`runtime` / `env` / `null`）与 `admin_required`，不返回任何 Key。
+- 前端保存的 Key 落在 `CHATBOT_PROVIDER_KEYS_PATH`（默认 `provider_keys.json`，已加入 `.gitignore`，
+  以 0600 权限写入）；运行时 Key 优先于环境变量，清除后回退到环境变量。
+- 写入保护：必须先在服务端 `.env` 设置 `CHATBOT_ADMIN_TOKEN`，并在请求头携带
+  `X-Admin-Token`。未配置口令时返回 403（前端锁定），口令缺失或错误返回 401。
+- 公网部署必须使用 HTTPS；管理员口令只放服务端 `.env`，不要写进文档或截图。
 
 ## 环境要求
 
@@ -117,6 +128,8 @@ CHATBOT_DEFAULT_PROVIDER=deepseek
 CHATBOT_KIMI_API_KEY=
 CHATBOT_GLM_API_KEY=
 CHATBOT_QWEN_API_KEY=
+CHATBOT_ADMIN_TOKEN=
+CHATBOT_PROVIDER_KEYS_PATH=provider_keys.json
 ~~~
 
 ## 启动服务
@@ -394,6 +407,8 @@ python scripts/build_frontend.py --check
 | DELETE | `/sessions/{session_id}` | 清空该会话 |
 | POST | `/study/word` | 学习功能：单词讲解 |
 | GET | `/providers` | 模型供应商、默认供应商与可用状态（不返回 Key/base_url） |
+| PUT | `/providers/{provider_id}/key` | 保存某供应商的界面 Key（需 `X-Admin-Token`，响应不回显） |
+| DELETE | `/providers/{provider_id}/key` | 清除界面 Key，回退到环境变量（需 `X-Admin-Token`） |
 | GET | `/health` | 健康检查 |
 
 ### 1. 普通对话
@@ -458,6 +473,8 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `CHATBOT_DEFAULT_PROVIDER` | `deepseek` | 请求未传 `provider` 时使用的供应商：`deepseek / kimi / glm / qwen` |
+| `CHATBOT_ADMIN_TOKEN` | 无 | 前端修改供应商 Key 的管理员口令；为空时密钥管理锁定 |
+| `CHATBOT_PROVIDER_KEYS_PATH` | `provider_keys.json` | 前端保存的 Key 持久化文件路径（服务端文件，禁止提交） |
 | `CHATBOT_API_KEY` | 无 | DeepSeek API Key；Agent 搜索也使用它，不填则 DeepSeek 不可用 |
 | `CHATBOT_BASE_URL` | `https://api.deepseek.com` | OpenAI 兼容接口地址 |
 | `CHATBOT_MODEL` | `deepseek-chat` | 模型名，也可用 `deepseek-reasoner` |
@@ -474,7 +491,7 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 python -m pytest -q
 ~~~
 
-90 个用例全部离线：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
+103 个用例全部离线：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
 不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。
 
 | 文件 | 覆盖内容 |
@@ -492,6 +509,8 @@ python -m pytest -q
 | `tests/test_llm.py` | 传给模型的参数 |
 | `tests/unit/test_providers.py` | 供应商注册表、默认值、未知/未配置错误、构造对应 base_url/Key 的客户端 |
 | `tests/integration/test_providers.py` | `/providers` 目录、四家供应商路由、默认供应商、切换后共享历史、未知 400 / 未配置 503、`/api` 别名 |
+| `tests/unit/test_provider_keys.py` | 密钥文件持久化、未知供应商 / 空 Key 拒绝、快照隔离、损坏文件显式报错 |
+| `tests/integration/test_provider_keys.py` | 管理员口令 401 / 未配置 403、保存与清除、运行时优先于环境变量、Key 不回显、持久化与路由联动 |
 
 ## 命令行版仍可用
 
@@ -507,8 +526,10 @@ python -m chatbot
 
 - `.env` 不要提交，提交前用 `git status` 检查
 - API 响应里只有 `session_id`、`reply`、`role`、`content`，不含 Key
-- 多模型的 Key 只从服务端 `Settings` 读取；`/providers` 只返回 `id/label/model/available/is_default`，
-  前端只能传供应商 ID，不能指定任意 `base_url` 或传入自己的 Key
+- 多模型的 Key 来自服务端环境变量或前端保存的运行时文件；`/providers` 只返回
+  `id/label/model/available/is_default/key_source`，前端只能传供应商 ID，不能指定任意 `base_url`
+- 前端写 Key 的接口必须携带管理员口令；`provider_keys.json`（含明文 Key）已被忽略且以 0600 权限写入，
+  不要提交、不要放进公开备份；公网必须走 HTTPS
 - 数据库文件（`*.db`）已被 `.gitignore` 忽略
 - 提示词、模型调用与存储逻辑全部在服务端，前端页面拿不到这些源码
 

@@ -28,6 +28,18 @@ class UnsupportedProviderError(ChatbotError):
     status_code = 400
 
 
+class UnauthorizedError(ChatbotError):
+    """需要管理员口令，但请求没有提供或提供错误。"""
+
+    status_code = 401
+
+
+class ForbiddenError(ChatbotError):
+    """当前配置或来源不允许执行该敏感操作。"""
+
+    status_code = 403
+
+
 class SessionNotFoundError(ChatbotError):
     """会话不存在。"""
 

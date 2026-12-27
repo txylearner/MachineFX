@@ -16,6 +16,8 @@ from tests.harness import FakeAgentClient, FakeClient, FakeSearchRepository
 
 PROVIDER_ENV_NAMES = (
     "CHATBOT_DEFAULT_PROVIDER",
+    "CHATBOT_ADMIN_TOKEN",
+    "CHATBOT_PROVIDER_KEYS_PATH",
     "CHATBOT_KIMI_API_KEY",
     "CHATBOT_KIMI_BASE_URL",
     "CHATBOT_KIMI_MODEL",
@@ -52,10 +54,12 @@ def api(fake_client, tmp_path):
     app.state.repository = SQLiteSessionRepository(tmp_path / "chat.db")
     app.state.model_client = fake_client
     app.state.model_clients = {}
+    app.state.provider_key_store = None
     with TestClient(app) as client:
         yield client
     app.state.model_client = None
     app.state.model_clients = {}
+    app.state.provider_key_store = None
     app.state.repository = None
 
 
@@ -77,6 +81,7 @@ def agent_api(fake_agent_client, fake_search, tmp_path):
     app.state.repository = SQLiteSessionRepository(tmp_path / "chat.db")
     app.state.model_client = fake_agent_client
     app.state.model_clients = {}
+    app.state.provider_key_store = None
     app.state.search_repository = None
     app.dependency_overrides[get_search_repository] = lambda: fake_search
     with TestClient(app) as client:
@@ -84,5 +89,6 @@ def agent_api(fake_agent_client, fake_search, tmp_path):
     app.dependency_overrides.clear()
     app.state.model_client = None
     app.state.model_clients = {}
+    app.state.provider_key_store = None
     app.state.repository = None
     app.state.search_repository = None

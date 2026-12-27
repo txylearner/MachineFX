@@ -21,7 +21,7 @@ from ..core.exceptions import (
 )
 from ..core.prompts import AGENT_SYSTEM_PROMPT
 from ..llm.chat import create_client
-from ..llm.providers import Provider, resolve_model
+from ..llm.providers import Provider, resolve_model, resolve_provider
 from ..repositories.search_repository import DeepSeekSearchRepository, SearchRepository
 from ..repositories.session_repository import SessionRepository
 from .agent_loop import AgentRun, run_agent
@@ -43,12 +43,14 @@ class AgentService:
         client: OpenAI | None = None,
         search: SearchRepository | None = None,
         clients: Mapping[str, Any] | None = None,
+        provider_keys: Mapping[str, str] | None = None,
     ) -> None:
         self._repository = repository
         self._settings = settings
         self._client = client
         self._search = search
         self._clients = dict(clients or {})
+        self._provider_keys = dict(provider_keys or {})
 
     def run(
         self,
@@ -60,6 +62,7 @@ class AgentService:
         provider, client = resolve_model(
             self._settings,
             provider_id,
+            key_overrides=self._provider_keys,
             client=self._client,
             clients=self._clients,
         )
@@ -106,7 +109,16 @@ class AgentService:
         )
 
     def _default_search(self) -> SearchRepository:
-        return DeepSeekSearchRepository.from_settings(self._settings)
+        # Agent 搜索固定走 DeepSeek 搜索接口；Key 也遵守“运行时覆盖优先”的规则，
+        # 否则前端只填 DeepSeek Key、未设环境变量时会出现“能聊天但搜索不可用”。
+        provider = resolve_provider(
+            self._settings, "deepseek", key_overrides=self._provider_keys
+        )
+        return DeepSeekSearchRepository(
+            provider.api_key_value,
+            url=self._settings.search_url,
+            timeout=self._settings.search_timeout,
+        )
 
     @staticmethod
     def _clean(session_id: str, message: str) -> tuple[str, str]:

@@ -29,10 +29,12 @@ def provider_api(monkeypatch, tmp_path, provider_clients):
     app.state.repository = SQLiteSessionRepository(tmp_path / "chat.db")
     app.state.model_client = None
     app.state.model_clients = provider_clients
+    app.state.provider_key_store = None
     with TestClient(app) as client:
         yield client
     app.state.model_client = None
     app.state.model_clients = {}
+    app.state.provider_key_store = None
     app.state.repository = None
     get_settings.cache_clear()
 
