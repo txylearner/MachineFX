@@ -18,6 +18,7 @@ ENV_NAMES = (
     "CHATBOT_KIMI_API_KEY",
     "CHATBOT_KIMI_BASE_URL",
     "CHATBOT_KIMI_MODEL",
+    "CHATBOT_KIMI_TEMPERATURE",
     "CHATBOT_GLM_API_KEY",
     "CHATBOT_GLM_BASE_URL",
     "CHATBOT_GLM_MODEL",
@@ -78,6 +79,7 @@ def test_new_provider_defaults_and_default_provider_parsing(monkeypatch):
     assert settings.kimi_api_key.get_secret_value() == "sk-kimi"
     assert settings.kimi_base_url == "https://api.moonshot.cn/v1"
     assert settings.kimi_model == "kimi-k3.1-pro"
+    assert settings.kimi_temperature == 1.0
     assert settings.glm_model == "glm-5.4"
     assert settings.qwen_model == "qwen-plus"
     assert "sk-kimi" not in str(settings)
@@ -89,3 +91,9 @@ def test_invalid_default_provider_raises(monkeypatch):
 
     with pytest.raises(ValidationError):
         get_settings()
+
+
+def test_kimi_temperature_can_be_overridden(monkeypatch):
+    monkeypatch.setenv("CHATBOT_KIMI_TEMPERATURE", "0.5")
+
+    assert get_settings().kimi_temperature == 0.5

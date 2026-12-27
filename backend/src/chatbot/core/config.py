@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     kimi_api_key: SecretStr | None = None
     kimi_base_url: str = "https://api.moonshot.cn/v1"
     kimi_model: str = "kimi-k3.1-pro"
+    # Kimi 新版模型（如 kimi-k3.1-pro）只接受 1；需要时可单独覆盖。
+    kimi_temperature: float = Field(default=1.0, ge=0.0, le=2.0)
 
     # 智谱 GLM
     glm_api_key: SecretStr | None = None

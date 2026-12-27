@@ -148,7 +148,7 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 
 ```powershell
 cd backend
-python -m pytest -q          # 103 条，全部离线（假模型 + 替身搜索）
+python -m pytest -q          # 106 条，全部离线（假模型 + 替身搜索）
 ```
 
 `tests/unit` 覆盖 Agent 循环、搜索结果归一化、供应商注册表与密钥文件存储；`tests/integration` 覆盖接口、事务、会话、静态托管、多模型路由与密钥管理权限。

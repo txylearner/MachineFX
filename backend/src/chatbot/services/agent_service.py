@@ -104,7 +104,7 @@ class AgentService:
             client=client or create_client(provider, self._settings),
             model=provider.model,
             search=self._search or self._default_search(),
-            temperature=self._settings.temperature,
+            temperature=provider.temperature,
             max_steps=self._settings.agent_max_steps,
         )
 

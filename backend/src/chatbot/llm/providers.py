@@ -27,6 +27,7 @@ class Provider:
     base_url: str
     api_key: SecretStr | None = field(default=None, repr=False)
     key_source: str | None = None  # "runtime"（前端保存）/ "env"（环境变量）/ None
+    temperature: float = 0.7
 
     @property
     def api_key_value(self) -> str:
@@ -70,15 +71,17 @@ def build_providers(
     """按固定顺序构建供应商表；客户端只能从 PROVIDER_IDS 中选择。"""
     overrides = key_overrides or {}
     specs = (
-        ("deepseek", "DeepSeek", settings.model, settings.base_url, settings.api_key),
-        ("kimi", "Kimi", settings.kimi_model, settings.kimi_base_url, settings.kimi_api_key),
-        ("glm", "智谱 GLM", settings.glm_model, settings.glm_base_url, settings.glm_api_key),
-        ("qwen", "通义千问", settings.qwen_model, settings.qwen_base_url, settings.qwen_api_key),
+        ("deepseek", "DeepSeek", settings.model, settings.base_url, settings.api_key, settings.temperature),
+        ("kimi", "Kimi", settings.kimi_model, settings.kimi_base_url, settings.kimi_api_key, settings.kimi_temperature),
+        ("glm", "智谱 GLM", settings.glm_model, settings.glm_base_url, settings.glm_api_key, settings.temperature),
+        ("qwen", "通义千问", settings.qwen_model, settings.qwen_base_url, settings.qwen_api_key, settings.temperature),
     )
     providers: dict[str, Provider] = {}
-    for provider_id, label, model, base_url, env_key in specs:
+    for provider_id, label, model, base_url, env_key, temperature in specs:
         key, source = _select_key(env_key, overrides.get(provider_id))
-        providers[provider_id] = Provider(provider_id, label, model, base_url, key, source)
+        providers[provider_id] = Provider(
+            provider_id, label, model, base_url, key, source, temperature
+        )
     return {provider_id: providers[provider_id] for provider_id in PROVIDER_IDS}
 
 

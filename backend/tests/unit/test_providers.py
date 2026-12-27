@@ -110,3 +110,16 @@ def test_runtime_override_wins_and_reports_key_source() -> None:
     assert views["kimi"]["key_source"] == "runtime"
     assert views["kimi"]["available"] is True
     assert "sk-runtime" not in str(views)
+
+
+def test_kimi_has_dedicated_temperature() -> None:
+    settings = _settings(api_key="sk-deepseek", kimi_api_key="sk-kimi")
+
+    providers = build_providers(settings)
+
+    assert settings.temperature == 0.7
+    assert settings.kimi_temperature == 1.0
+    assert providers["kimi"].temperature == 1.0
+    assert providers["deepseek"].temperature == 0.7
+    assert providers["glm"].temperature == 0.7
+    assert providers["qwen"].temperature == 0.7

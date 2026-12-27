@@ -18,7 +18,7 @@
 | 一轮对话的用户消息与助手回复写在同一事务 | `services/chat_service.py` + `append_turn()` |
 | 历史消息按关键词查询（ORM 查询表达式） | `api/sessions.py`、`repositories/session_repository.py` |
 | 网页里能搜历史消息 | `webui/js/app.js` + `search-bar` 样式 |
-| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 103 个用例 |
+| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 106 个用例 |
 | README 说明模型与数据表的对应关系，并给出 ORM 查询对应的 SQL | 本文「数据库」一节 |
 
 ## 功能
@@ -38,7 +38,7 @@
 - 中英文一键切换（`EN` / `中`），界面文案、空状态、提示与 toast 同步切换
 - 独立「背景颜色」面板：经典蓝 / 樱花粉 / 青绿色 / 樱花青绿渐变，和深浅色互不冲突
 - 侧边栏品牌、欢迎页、助手头像与 favicon 使用鲸鱼娘图标
-- 103 个离线测试
+- 106 个离线测试
 
 ## 第八次作业新增：Agent 与搜索
 
@@ -75,7 +75,7 @@
 ### 测试
 
 ```powershell
-python -m pytest -q                 # 103 条，全部离线
+python -m pytest -q                 # 106 条，全部离线
 python -m pytest tests/unit -q      # 循环与搜索归一化
 python -m pytest tests/integration -q
 ```
@@ -479,6 +479,7 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 | `CHATBOT_BASE_URL` | `https://api.deepseek.com` | OpenAI 兼容接口地址 |
 | `CHATBOT_MODEL` | `deepseek-chat` | 模型名，也可用 `deepseek-reasoner` |
 | `CHATBOT_KIMI_API_KEY` / `CHATBOT_KIMI_BASE_URL` / `CHATBOT_KIMI_MODEL` | 无 / `https://api.moonshot.cn/v1` / `kimi-k3.1-pro` | Kimi（未填 Key 时前端置灰、接口 503） |
+| `CHATBOT_KIMI_TEMPERATURE` | `1.0` | Kimi 专用采样温度；`kimi-k3.1-pro` 只接受 1 |
 | `CHATBOT_GLM_API_KEY` / `CHATBOT_GLM_BASE_URL` / `CHATBOT_GLM_MODEL` | 无 / `https://open.bigmodel.cn/api/paas/v4` / `glm-5.4` | 智谱 GLM |
 | `CHATBOT_QWEN_API_KEY` / `CHATBOT_QWEN_BASE_URL` / `CHATBOT_QWEN_MODEL` | 无 / `https://dashscope.aliyuncs.com/compatible-mode/v1` / `qwen-plus` | 通义千问 |
 | `CHATBOT_TEMPERATURE` | `0.7` | 采样温度，范围 0–2 |
@@ -491,7 +492,7 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 python -m pytest -q
 ~~~
 
-103 个用例全部离线：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
+106 个用例全部离线：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
 不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。
 
 | 文件 | 覆盖内容 |

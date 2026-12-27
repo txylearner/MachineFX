@@ -82,6 +82,20 @@ def test_omitted_provider_uses_server_default(provider_api, provider_clients) ->
     assert provider_clients["deepseek"].completions.last_call["model"] == "deepseek-chat"
 
 
+def test_chat_uses_provider_specific_temperature(provider_api, provider_clients) -> None:
+    provider_api.post(
+        "/chat",
+        json={"session_id": "t1", "message": "你好", "provider": "kimi"},
+    )
+    provider_api.post(
+        "/chat",
+        json={"session_id": "t2", "message": "你好", "provider": "deepseek"},
+    )
+
+    assert provider_clients["kimi"].completions.last_call["temperature"] == 1.0
+    assert provider_clients["deepseek"].completions.last_call["temperature"] == 0.7
+
+
 def test_switching_provider_mid_session_keeps_shared_history(
     provider_api, provider_clients
 ) -> None:
@@ -134,6 +148,7 @@ def test_agent_uses_selected_provider_and_keeps_loop(provider_api, provider_clie
     assert response.json()["reply"] == "Kimi Agent 回复"
     call = kimi.completions.calls[0]
     assert call["model"] == get_settings().kimi_model
+    assert call["temperature"] == 1.0
     assert call["tools"][0]["function"]["name"] == "search_web"
     assert provider_clients["deepseek"].completions.calls == []
 

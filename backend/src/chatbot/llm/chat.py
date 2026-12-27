@@ -46,7 +46,7 @@ def stream_chat(
     stream = client.chat.completions.create(
         model=provider.model,
         messages=messages,
-        temperature=settings.temperature,
+        temperature=provider.temperature,
         stream=True,
     )
 
