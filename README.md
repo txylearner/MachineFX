@@ -1,4 +1,4 @@
-# DeepSeek Agent 聊天应用（Vue 3 + FastAPI）
+# MachineFX · 多模型 Agent（Vue 3 + FastAPI）
 
 第八次作业：把聊天机器人升级成**能调用搜索工具的 Agent**，并为它重写一套带路由与状态管理的 Vue 前端。
 第 2～7 次的演进（CLI → FastAPI → SQLite → ORM → Vue → 提交板）保留在仓库历史里。

@@ -20,7 +20,7 @@ const showKeys = ref(false)
         <nav class="topnav">
           <router-link to="/chat" class="brand">
             <span class="brand-mark"><Sparkles :size="15" /></span>
-            <span class="brand-text">DeepSeek Agent</span>
+            <span class="brand-text">MachineFX</span>
           </router-link>
 
           <div class="nav-links">
@@ -29,7 +29,7 @@ const showKeys = ref(false)
           </div>
 
           <span class="nav-spacer" />
-          <span class="nav-tag">Vue 3 · Router · Pinia</span>
+          <span class="nav-tag">多模型 Agent</span>
           <button
             class="key-entry"
             type="button"

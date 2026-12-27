@@ -11,7 +11,7 @@ from chatbot.app import create_app
 
 INDEX_HTML = """<!doctype html>
 <html lang="zh-CN">
-  <head><title>DeepSeek Agent</title></head>
+  <head><title>MachineFX · 多模型 Agent</title></head>
   <body>
     <div id="app"></div>
     <script type="module" src="/assets/app.js"></script>
@@ -68,7 +68,7 @@ def test_old_static_page_is_fallback_without_build(tmp_path) -> None:
         response = client.get("/")
 
     assert response.status_code == 200
-    assert "DeepSeek 对话助手" in response.text
+    assert "MachineFX" in response.text
 
 
 def test_api_and_docs_still_reachable(spa_client) -> None:

@@ -1,4 +1,4 @@
-# DeepSeek 对话机器人（FastAPI + SQLite + SQLAlchemy ORM）
+# MachineFX 后端（FastAPI + SQLite + SQLAlchemy ORM）
 
 第 2 次作业是命令行聊天机器人，第 3 次把它改造成 HTTP 服务，第 4 次把会话搬进 SQLite 并按分层架构拆分，
 第 5 次用 SQLAlchemy 2.x ORM 接管数据库访问，一轮对话写进同一个事务，并支持按关键词查历史消息；

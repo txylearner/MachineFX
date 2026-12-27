@@ -29,7 +29,7 @@ const router = createRouter({
 })
 
 router.afterEach((to) => {
-  document.title = to.meta.title ? `${to.meta.title} · DeepSeek Agent` : 'DeepSeek Agent 对话'
+  document.title = to.meta.title ? `${to.meta.title} · MachineFX` : 'MachineFX · 多模型 Agent'
 })
 
 export default router

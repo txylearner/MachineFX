@@ -54,8 +54,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app(*, frontend_dir: Path | None = None) -> FastAPI:
     application = FastAPI(
-        title="DeepSeek 对话机器人 API",
-        description="分层架构的 HTTP 聊天服务，会话数据持久化到 SQLite。",
+        title="MachineFX · 多模型 Agent API",
+        description="多模型 Agent 对话服务，会话数据持久化到 SQLite。",
         version=__version__,
         lifespan=lifespan,
     )

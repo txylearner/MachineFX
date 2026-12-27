@@ -5,13 +5,13 @@
 
   var I18N = {
     zh: {
-      'brand.name': 'DeepSeek 对话助手',
+      'brand.name': 'MachineFX',
       'newChat': '新对话',
       'recent': '最近会话',
       'status.saved': '数据已保存到 SQLite',
       'status.offline': '无法连接后端',
       'header.title': '对话',
-      'header.subtitle': '与 DeepSeek 实时对话',
+      'header.subtitle': '多模型 Agent',
       'docs': '接口文档',
       'clear': '清空',
       'clear.title': '清空当前会话',
@@ -22,7 +22,7 @@
       'search.empty': '没有匹配的消息',
       'search.close': '退出搜索',
       'menu.title': '打开会话列表',
-      'input.placeholder': '给 DeepSeek 发消息…',
+      'input.placeholder': '输入消息…',
       'input.hint': 'Enter 发送 · Shift+Enter 换行',
       'input.note': '对话内容会保存到 SQLite，刷新或重启服务后仍然在',
       'theme.toLight': '切换到浅色',
@@ -37,7 +37,7 @@
       'palette.teal': '青绿色',
       'palette.sakuraTeal': '樱花青绿渐变',
       'empty.title': '开始一段新对话',
-      'empty.sub': '把问题交给 DeepSeek：回答会逐字出现，对话会自动保存到 SQLite。',
+      'empty.sub': '把问题交给 MachineFX：回答会逐字出现，对话会自动保存到 SQLite。',
       'suggest.1.title': '写一段代码',
       'suggest.1.desc': '用 Python 写冒泡排序',
       'suggest.1.prompt': '用 Python 写一个冒泡排序，并加注释',
@@ -65,16 +65,16 @@
       'msg.stopped': '*(已停止生成)*',
       'msg.requestError': '请求失败：',
       'msg.me': '你',
-      'msg.assistant': 'DeepSeek'
+      'msg.assistant': 'AI 助手'
     },
     en: {
-      'brand.name': 'DeepSeek Chat',
+      'brand.name': 'MachineFX',
       'newChat': 'New chat',
       'recent': 'Recent chats',
       'status.saved': 'Saved to SQLite',
       'status.offline': 'Backend offline',
       'header.title': 'Chat',
-      'header.subtitle': 'Chat with DeepSeek in real time',
+      'header.subtitle': 'Multi-model Agent',
       'docs': 'API docs',
       'clear': 'Clear',
       'clear.title': 'Clear current chat',
@@ -85,7 +85,7 @@
       'search.empty': 'No matching message',
       'search.close': 'Exit search',
       'menu.title': 'Open chat list',
-      'input.placeholder': 'Message DeepSeek…',
+      'input.placeholder': 'Type a message…',
       'input.hint': 'Enter to send · Shift+Enter for newline',
       'input.note': 'Messages are saved to SQLite and survive a refresh or restart',
       'theme.toLight': 'Switch to light',
@@ -100,7 +100,7 @@
       'palette.teal': 'Teal green',
       'palette.sakuraTeal': 'Sakura × teal',
       'empty.title': 'Start a new conversation',
-      'empty.sub': 'Ask DeepSeek anything — replies stream in and are saved to SQLite.',
+      'empty.sub': 'Ask MachineFX anything — replies stream in and are saved to SQLite.',
       'suggest.1.title': 'Write some code',
       'suggest.1.desc': 'Bubble sort in Python',
       'suggest.1.prompt': 'Write an annotated bubble sort in Python',
@@ -128,7 +128,7 @@
       'msg.stopped': '*(stopped)*',
       'msg.requestError': 'Request failed: ',
       'msg.me': 'You',
-      'msg.assistant': 'DeepSeek'
+      'msg.assistant': 'Assistant'
     }
   };
 

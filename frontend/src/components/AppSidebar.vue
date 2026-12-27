@@ -29,8 +29,8 @@ const isDark = computed(() => props.theme === 'dark')
         <MessageSquare :size="17" />
       </div>
       <div class="brand-text">
-        <div class="brand-name">DeepSeek 对话</div>
-        <div class="brand-sub">Vue 3 · Naive UI</div>
+        <div class="brand-name">MachineFX</div>
+        <div class="brand-sub">多模型 Agent</div>
       </div>
       <button class="icon-btn close-btn" aria-label="关闭会话列表" @click="$emit('close')">
         <X :size="16" />

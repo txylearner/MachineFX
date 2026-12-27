@@ -1,5 +1,5 @@
 [Unit]
-Description=DeepSeek Agent FastAPI
+Description=MachineFX · 多模型 Agent API
 After=network.target
 
 [Service]
