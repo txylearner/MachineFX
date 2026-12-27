@@ -50,7 +50,7 @@ for ($i = 0; $i -lt 40; $i++) {
 }
 if (-not $ready) {
     Stop-Process -Id $backend.Id -Force -ErrorAction SilentlyContinue
-    throw '后端启动失败：检查 backend\.env 里是否配置了 CHATBOT_API_KEY。'
+    throw '后端启动失败：检查 backend\.env 里是否配置了至少一个模型供应商的 API Key。'
 }
 
 Write-Host '启动前端（5173）...' -ForegroundColor Cyan

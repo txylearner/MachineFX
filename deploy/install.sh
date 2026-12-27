@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Ubuntu 22.04 服务器安装/更新脚本（针对 /srv/chatbot/app 布局）。
+# 用法：把发布包解压到 /srv/chatbot/app，然后运行：
+#   sudo bash /srv/chatbot/app/deploy/install.sh
+set -euo pipefail
+
+APP_DIR="/srv/chatbot/app"
+DATA_DIR="/srv/chatbot/data"
+BACKUP_DIR="/srv/chatbot/backups"
+APP_USER="chatbot"
+VENV="${APP_DIR}/backend/.venv"
+ENV_FILE="${APP_DIR}/backend/.env"
+export DEBIAN_FRONTEND=noninteractive
+
+log() { printf '\n==> %s\n' "$*"; }
+die() { printf '错误：%s\n' "$*" >&2; exit 1; }
+
+[[ "${EUID}" -eq 0 ]] || die "请用 root 或 sudo 运行本脚本。"
+
+RELEASE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+[[ "${RELEASE_ROOT}" == "${APP_DIR}" ]] || \
+    die "请先把发布包解压到 ${APP_DIR}，再在 ${APP_DIR} 下运行：sudo bash deploy/install.sh"
+[[ -f "${APP_DIR}/frontend/dist/index.html" ]] || \
+    die "缺少 frontend/dist/index.html：请在本地执行 npm run build 后重新打包上传。"
+
+if [[ -r /etc/os-release ]]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    if [[ "${ID:-}" != "ubuntu" || "${VERSION_ID:-}" != "22.04" ]]; then
+        echo "提示：本脚本针对 Ubuntu 22.04 编写，当前系统为 ${PRETTY_NAME:-unknown}，继续安装。" >&2
+    fi
+fi
+
+log "安装基础软件包"
+apt-get update
+apt-get install -y --no-install-recommends \
+    ca-certificates curl gnupg software-properties-common \
+    python3 python3-venv python3-pip sqlite3 openssl
+
+log "检查 Python 3.12（Ubuntu 22.04 默认只有 Python 3.10）"
+if ! command -v python3.12 >/dev/null 2>&1; then
+    add-apt-repository -y ppa:deadsnakes/ppa
+    apt-get update
+    apt-get install -y --no-install-recommends python3.12 python3.12-venv
+fi
+command -v python3.12 >/dev/null 2>&1 || die "Python 3.12 安装失败，请检查 deadsnakes PPA 是否可用。"
+
+log "检查 Caddy（需要 2.8+ 才支持 basic_auth 指令）"
+if ! command -v caddy >/dev/null 2>&1; then
+    install -d -m 0755 /usr/share/keyrings /etc/apt/sources.list.d
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | \
+        gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
+        > /etc/apt/sources.list.d/caddy-stable.list
+    chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg \
+        /etc/apt/sources.list.d/caddy-stable.list
+    apt-get update
+    apt-get install -y --no-install-recommends caddy
+fi
+command -v caddy >/dev/null 2>&1 || die "Caddy 安装失败。"
+echo "Caddy 版本：$(caddy version | awk '{print $1}')"
+
+log "创建运行用户与数据目录"
+if ! id -u "${APP_USER}" >/dev/null 2>&1; then
+    useradd --system --home-dir /srv/chatbot --no-create-home --shell /usr/sbin/nologin "${APP_USER}"
+fi
+install -d -o "${APP_USER}" -g "${APP_USER}" -m 700 "${DATA_DIR}" "${BACKUP_DIR}"
+install -d -o "${APP_USER}" -g "${APP_USER}" -m 755 "${APP_DIR}"
+
+log "准备 .env"
+if [[ ! -f "${ENV_FILE}" ]]; then
+    install -o "${APP_USER}" -g "${APP_USER}" -m 600 "${APP_DIR}/deploy/env.production.example" "${ENV_FILE}"
+    ADMIN_TOKEN="$(openssl rand -hex 32)"
+    ADMIN_TOKEN="${ADMIN_TOKEN}" python3 - "${ENV_FILE}" <<'PY'
+import os
+import re
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+token = os.environ["ADMIN_TOKEN"]
+text, count = re.subn(
+    r"^CHATBOT_ADMIN_TOKEN=.*$",
+    f"CHATBOT_ADMIN_TOKEN={token}",
+    text,
+    count=1,
+    flags=re.MULTILINE,
+)
+if count == 0:
+    text = text.rstrip("\n") + f"\nCHATBOT_ADMIN_TOKEN={token}\n"
+path.write_text(text, encoding="utf-8")
+PY
+    echo "已创建 ${ENV_FILE}，并写入随机管理员口令。"
+    echo "查看管理员口令：sudo grep '^CHATBOT_ADMIN_TOKEN=' ${ENV_FILE}"
+else
+    echo "保留已有的 ${ENV_FILE}（不覆盖）。"
+fi
+
+# 让 chatbot 用户拥有代码、模板和虚拟环境；数据目录与备份目录已单独创建。
+chown -R "${APP_USER}:${APP_USER}" "${APP_DIR}"
+chmod 600 "${ENV_FILE}"
+chmod 755 "${APP_DIR}/deploy/"*.sh
+
+log "安装 Python 依赖"
+if [[ ! -x "${VENV}/bin/python" ]]; then
+    runuser -u "${APP_USER}" -- env HOME=/tmp python3.12 -m venv "${VENV}"
+fi
+runuser -u "${APP_USER}" -- env HOME=/tmp PIP_NO_CACHE_DIR=1 "${VENV}/bin/pip" install --upgrade pip
+runuser -u "${APP_USER}" -- env HOME=/tmp PIP_NO_CACHE_DIR=1 \
+    "${VENV}/bin/pip" install -e "${APP_DIR}/backend"
+
+log "安装 systemd 服务与备份定时器"
+install -m 644 "${APP_DIR}/deploy/chatbot.service" /etc/systemd/system/chatbot.service
+install -m 644 "${APP_DIR}/deploy/chatbot-backup.service" /etc/systemd/system/chatbot-backup.service
+install -m 644 "${APP_DIR}/deploy/chatbot-backup.timer" /etc/systemd/system/chatbot-backup.timer
+systemctl daemon-reload
+systemctl enable chatbot
+systemctl restart chatbot
+sleep 2
+if ! systemctl is-active --quiet chatbot; then
+    echo "chatbot 启动失败，最近日志：" >&2
+    journalctl -u chatbot -n 80 --no-pager >&2 || true
+    die "请修复以上问题后重新运行 install.sh。"
+fi
+systemctl enable --now chatbot-backup.timer
+
+log "安装完成"
+if ! grep -q "managed-by: chatbot-deploy" /etc/caddy/Caddyfile 2>/dev/null; then
+    echo "Caddy 尚未配置，下一步运行：sudo bash ${APP_DIR}/deploy/configure-caddy.sh"
+else
+    echo "检测到已配置的 Caddyfile；如需更换域名或 Basic Auth 账号，再运行 configure-caddy.sh。"
+fi
+echo "服务状态：systemctl status chatbot --no-pager"
+echo "服务日志：journalctl -u chatbot -f"
+echo "健康检查：curl http://127.0.0.1:8000/health"

@@ -35,7 +35,7 @@ function describeError(error) {
   if (status === 503) return error.message || '该模型未配置密钥，请检查服务端配置'
   if (status >= 500) return '服务开小差了，请稍后重试'
   if (status >= 400) return error.message || '请求失败'
-  return '后端未连接，检查 127.0.0.1:8000 是否已启动'
+  return '服务暂时无法连接，请检查网络后重试'
 }
 
 export const useChatStore = defineStore('chat', () => {

@@ -1,0 +1,8 @@
+[Unit]
+Description=Backup chatbot SQLite database and secrets
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/bin/bash /srv/chatbot/app/deploy/backup.sh

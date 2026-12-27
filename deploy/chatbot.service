@@ -1,0 +1,22 @@
+[Unit]
+Description=DeepSeek Agent FastAPI
+After=network.target
+
+[Service]
+Type=simple
+User=chatbot
+Group=chatbot
+WorkingDirectory=/srv/chatbot/app/backend
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/srv/chatbot/app/backend/.venv/bin/uvicorn chatbot.app:app --host 127.0.0.1 --port 8000 --workers 1
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

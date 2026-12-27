@@ -51,6 +51,21 @@ python -m uvicorn chatbot.app:app --host 127.0.0.1 --port 8000
 
 也可以直接 `.start.ps1` 一键起后端 + 前端开发服务器。
 
+## 部署到服务器
+
+面向香港 Ubuntu 22.04 服务器的部署文件在 [deploy/README.md](deploy/README.md)：
+
+- `deploy/package_release.py`：本地构建前端并打包上传用的发布 tar.gz；
+- `deploy/install.sh`：安装 Python 3.12、依赖、systemd 服务与备份定时器；
+- `deploy/configure-caddy.sh`：生成 Caddy 配置，自动申请 HTTPS 证书并启用临时 Basic Auth；
+- `deploy/backup.sh`：每天备份 SQLite、运行时 Key 与生产 `.env`。
+
+本地打包示例：
+
+```powershell
+backend\.venv\Scripts\python.exe deploy\package_release.py
+```
+
 ## 目录结构
 
 ```text
@@ -75,6 +90,7 @@ python -m uvicorn chatbot.app:app --host 127.0.0.1 --port 8000
 │       ├── router/index.js     # 三个路由，视图全部懒加载
 │       ├── views/              # ChatView / SessionsView（/about）/ NotFoundView
 │       └── components/         # 侧栏、头部、消息、气泡、输入、空状态、AgentSteps
+├── deploy/                     # 服务器部署脚本、systemd 单元、Caddy 模板与部署说明
 ├── docs/images/                # 截图（设计说明书用）
 └── README.md
 ```

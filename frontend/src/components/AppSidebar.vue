@@ -77,7 +77,7 @@ const isDark = computed(() => props.theme === 'dark')
 
     <footer class="sidebar-footer">
       <span class="status-dot" :class="{ offline: !online }" />
-      <span class="status-text">{{ online ? '已连接 127.0.0.1:8000' : '后端未连接' }}</span>
+      <span class="status-text">{{ online ? '服务已连接' : '服务未连接' }}</span>
       <button class="icon-btn" :aria-label="isDark ? '切换到浅色' : '切换到深色'" @click="$emit('toggle-theme')">
         <Sun v-if="isDark" :size="16" />
         <Moon v-else :size="16" />

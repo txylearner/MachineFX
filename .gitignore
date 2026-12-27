@@ -49,6 +49,9 @@ Thumbs.db
 provider_keys.json
 provider_keys.json.tmp
 
+# 本地发布包（用 deploy/package_release.py 生成）
+release/
+
 # 课程材料与本地笔记（不提交）
 *.pdf
 操作步骤.md
