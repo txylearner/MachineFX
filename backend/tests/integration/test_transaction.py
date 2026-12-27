@@ -20,7 +20,7 @@ class FailingRepository(SQLiteSessionRepository):
     def _insert_message(self, session, session_id, role, content, created_at):
         if role == "assistant":
             raise RuntimeError("写入助手回复失败")
-        super()._insert_message(session, session_id, role, content, created_at)
+        return super()._insert_message(session, session_id, role, content, created_at)
 
 
 @pytest.fixture

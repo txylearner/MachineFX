@@ -17,10 +17,12 @@ const route = useRoute()
 const router = useRouter()
 
 const composerRef = ref(null)
-const agentPhase = ref('')
-let phaseTimer = null
+const elapsedMs = ref(0)
+let elapsedTimer = null
+let elapsedStartedAt = 0
 
 const retryLabel = computed(() => (chat.sessions.length ? '重试' : '重新连接'))
+const elapsedLabel = computed(() => `${(elapsedMs.value / 1000).toFixed(1)}s`)
 
 function openChat(id) {
   return router.push({ name: 'chat', params: { sessionId: id } })
@@ -68,6 +70,10 @@ async function handleSend(text) {
   if (!finished) composerRef.value?.fill(text)
 }
 
+function handleAttach(files) {
+  chat.uploadFiles(files)
+}
+
 // 路由参数变化（点侧栏、前进后退）时加载对应会话
 watch(
   () => route.params.sessionId,
@@ -77,19 +83,21 @@ watch(
   },
 )
 
-// Agent 是整包返回，用计时器把「思考」过渡到「搜索」
+// 实时耗时：发送期间每 100ms 刷新一次，结束后由消息里的 elapsedMs 展示最终用时。
 watch(
-  [() => chat.sending, () => chat.agentMode],
-  ([sending, agent]) => {
-    clearTimeout(phaseTimer)
-    if (!sending || !agent) {
-      agentPhase.value = ''
-      return
+  () => chat.sending,
+  (sending) => {
+    if (elapsedTimer) {
+      clearInterval(elapsedTimer)
+      elapsedTimer = null
     }
-    agentPhase.value = '正在思考…'
-    phaseTimer = setTimeout(() => {
-      agentPhase.value = '正在搜索…'
-    }, 1800)
+    if (sending) {
+      elapsedStartedAt = performance.now()
+      elapsedMs.value = 0
+      elapsedTimer = setInterval(() => {
+        elapsedMs.value = performance.now() - elapsedStartedAt
+      }, 100)
+    }
   },
 )
 
@@ -108,7 +116,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  clearTimeout(phaseTimer)
+  if (elapsedTimer) clearInterval(elapsedTimer)
   chat.stop()
 })
 </script>
@@ -153,7 +161,7 @@ onBeforeUnmount(() => {
         <MessageList
           :messages="chat.messages"
           :loading="chat.loading"
-          :trace="chat.steps.length + chat.sources.length"
+          :trace="chat.steps.length + chat.sources.length + chat.fileCount"
           @pick="pickSuggestion"
         >
           <AgentSteps v-if="chat.hasTrace" :steps="chat.steps" :sources="chat.sources" />
@@ -180,19 +188,23 @@ onBeforeUnmount(() => {
           <span class="agent-hint">
             {{
               chat.agentMode
-                ? '调用 /agent：可联网搜索，返回步骤与来源'
+                ? '调用 /agent：联网搜索、生成 Word / PPT / PDF / Excel，并返回来源'
                 : '调用 /chat/stream：流式回复，不联网'
             }}
           </span>
-          <span v-if="agentPhase" class="agent-phase">{{ agentPhase }}</span>
+          <span v-if="chat.sending" class="agent-phase">正在处理… {{ elapsedLabel }}</span>
         </div>
 
         <ChatComposer
           ref="composerRef"
           :sending="chat.sending"
+          :uploading="chat.uploading"
+          :files="chat.pendingFiles"
           :placeholder="chat.composerPlaceholder"
           @send="handleSend"
           @stop="chat.stop"
+          @attach="handleAttach"
+          @remove="chat.removePendingFile"
         />
         <p class="composer-note">对话保存在 SQLite，刷新或重启服务后仍然在</p>
       </footer>

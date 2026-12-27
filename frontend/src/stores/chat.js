@@ -2,8 +2,8 @@
  * 会话与聊天的唯一真相入口。
  *
  * 三层边界（与 Pinia 的三层模型一致）：
- *   State   会话列表、当前会话、消息、发送中、错误、Agent 过程、模型供应商
- *   Getter  由 State 派生的只读值（标题、条数、筛选后的会话、模型展示名）
+ *   State   会话列表、当前会话、消息、发送中、错误、Agent 过程、模型供应商、待发送附件
+ *   Getter  由 State 派生的只读值（标题、条数、筛选后的会话、模型展示名、文件数）
  *   Action  唯一写入口：组件不直接改 messages/sessions，也不直接改模型选择
  *
  * 前端状态只是缓存，后端 SQLite 才是真相：刷新后以重新拉取为准。
@@ -18,6 +18,8 @@ import { nowClock } from '@/utils/format'
 
 const AGENT_KEY = 'chat-agent-mode'
 const PROVIDER_KEY = 'chat-model-provider'
+const UPLOAD_EXTENSIONS = ['.txt', '.md', '.docx']
+const MAX_ATTACHMENTS = 3
 
 function newId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -50,6 +52,8 @@ export const useChatStore = defineStore('chat', () => {
   const providers = ref([])
   const provider = ref(localStorage.getItem(PROVIDER_KEY) || '')
   const adminRequired = ref(false)
+  const pendingFiles = ref([])
+  const uploading = ref(false)
   const steps = ref([])
   const sources = ref([])
   const search = ref('')
@@ -89,6 +93,9 @@ export const useChatStore = defineStore('chat', () => {
     return sessions.value.filter((item) => item.title.toLowerCase().includes(keyword))
   })
   const hasTrace = computed(() => steps.value.length > 0 || sources.value.length > 0)
+  const fileCount = computed(() =>
+    messages.value.reduce((total, item) => total + (item.files?.length || 0), 0),
+  )
 
   /** 拉取供应商目录：未配置的供应商保留在选项中，由界面置灰。 */
   async function loadProviders() {
@@ -144,12 +151,14 @@ export const useChatStore = defineStore('chat', () => {
     // 切换会话时清掉上一轮的 Agent 过程，避免“张冠李戴”
     steps.value = []
     sources.value = []
+    pendingFiles.value = []
     try {
       const data = await api.listMessages(id)
       if (token !== sequence) return
       messages.value = (data.messages || []).map((item) => ({
         role: item.role,
         content: item.content,
+        files: item.files || [],
       }))
       online.value = true
     } catch (reason) {
@@ -167,6 +176,7 @@ export const useChatStore = defineStore('chat', () => {
   function newSession() {
     activeId.value = newId()
     messages.value = []
+    pendingFiles.value = []
     steps.value = []
     sources.value = []
     error.value = ''
@@ -180,20 +190,63 @@ export const useChatStore = defineStore('chat', () => {
     if (activeId.value === id) {
       activeId.value = ''
       messages.value = []
+      pendingFiles.value = []
       steps.value = []
       sources.value = []
     }
   }
 
+  async function uploadFiles(fileList) {
+    if (uploading.value || sending.value) return
+    error.value = ''
+    const files = Array.from(fileList || [])
+    if (!files.length) return
+    if (pendingFiles.value.length + files.length > MAX_ATTACHMENTS) {
+      error.value = `最多上传 ${MAX_ATTACHMENTS} 个附件`
+      return
+    }
+    uploading.value = true
+    try {
+      for (const file of files) {
+        const name = String(file.name || '').toLowerCase()
+        if (!UPLOAD_EXTENSIONS.some((extension) => name.endsWith(extension))) {
+          error.value = `只支持 .txt / .md / .docx：${file.name}`
+          continue
+        }
+        const meta = await api.uploadFile(file)
+        pendingFiles.value.push(meta)
+      }
+    } catch (reason) {
+      error.value = describeError(reason)
+    } finally {
+      uploading.value = false
+    }
+  }
+
+  function removePendingFile(id) {
+    if (sending.value) return
+    pendingFiles.value = pendingFiles.value.filter((item) => item.id !== id)
+  }
+
   async function send(text) {
     const content = String(text || '').trim()
-    if (!content || sending.value) return
+    if (!content || sending.value || uploading.value) return
     if (!activeId.value) newSession()
     const id = activeId.value
     const providerId = provider.value
+    const outgoingFiles = pendingFiles.value.map((item) => ({ ...item }))
+    const attachmentIds = outgoingFiles.map((item) => item.id)
 
-    messages.value.push({ role: 'user', content, time: nowClock() })
-    const assistant = reactive({ role: 'assistant', content: '', time: '', streaming: true })
+    messages.value.push({ role: 'user', content, time: nowClock(), files: outgoingFiles })
+    pendingFiles.value = []
+    const assistant = reactive({
+      role: 'assistant',
+      content: '',
+      time: '',
+      streaming: true,
+      files: [],
+      elapsedMs: 0,
+    })
     messages.value.push(assistant)
 
     sending.value = true
@@ -201,6 +254,7 @@ export const useChatStore = defineStore('chat', () => {
     steps.value = []
     sources.value = []
     controller = new AbortController()
+    const requestStarted = performance.now()
 
     try {
       if (agentMode.value) {
@@ -208,21 +262,29 @@ export const useChatStore = defineStore('chat', () => {
           sessionId: id,
           message: content,
           provider: providerId,
+          attachmentIds,
           signal: controller.signal,
         })
         assistant.content = data.reply || ''
         steps.value = data.steps || []
         sources.value = data.sources || []
+        assistant.files = data.files || []
+        assistant.elapsedMs =
+          Number.isFinite(data.elapsed_ms) && data.elapsed_ms > 0
+            ? data.elapsed_ms
+            : Math.round(performance.now() - requestStarted)
       } else {
         await streamChat({
           sessionId: id,
           message: content,
           provider: providerId,
+          attachmentIds,
           signal: controller.signal,
           onDelta: (_chunk, answer) => {
             assistant.content = answer
           },
         })
+        assistant.elapsedMs = Math.round(performance.now() - requestStarted)
       }
       assistant.streaming = false
       assistant.time = nowClock()
@@ -233,12 +295,16 @@ export const useChatStore = defineStore('chat', () => {
       assistant.streaming = false
       if (reason.name === 'AbortError') {
         assistant.time = nowClock()
-        if (!assistant.content) messages.value.pop()
+        if (!assistant.content) {
+          messages.value.pop()
+          pendingFiles.value = [...outgoingFiles, ...pendingFiles.value]
+        }
         return true
       }
       if (!assistant.content) {
-        // 整轮失败：撤掉用户与助手两条，输入内容由界面回填
+        // 整轮失败：撤掉用户与助手两条，附件放回待发送区，输入内容由界面回填
         messages.value.splice(messages.value.length - 2, 2)
+        pendingFiles.value = [...outgoingFiles, ...pendingFiles.value]
       } else {
         assistant.content += '\n\n（连接中断，回复可能不完整）'
       }
@@ -273,6 +339,8 @@ export const useChatStore = defineStore('chat', () => {
     providers,
     provider,
     adminRequired,
+    pendingFiles,
+    uploading,
     steps,
     sources,
     search,
@@ -288,11 +356,14 @@ export const useChatStore = defineStore('chat', () => {
     messageCount,
     filteredSessions,
     hasTrace,
+    fileCount,
     // actions
     loadProviders,
     setProvider,
     loadSessions,
     loadMessages,
+    uploadFiles,
+    removePendingFile,
     newSession,
     removeSession,
     send,

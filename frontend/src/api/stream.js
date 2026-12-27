@@ -2,7 +2,7 @@
 
 import { ApiError, BASE, readError } from './client'
 
-export async function streamChat({ sessionId, message, provider, signal, onDelta }) {
+export async function streamChat({ sessionId, message, provider, attachmentIds, signal, onDelta }) {
   const response = await fetch(`${BASE}/chat/stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -10,6 +10,7 @@ export async function streamChat({ sessionId, message, provider, signal, onDelta
       session_id: sessionId,
       message,
       ...(provider ? { provider } : {}),
+      ...(attachmentIds?.length ? { attachment_ids: attachmentIds } : {}),
     }),
     signal,
   })

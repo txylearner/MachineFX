@@ -8,7 +8,13 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
-from ..models.schemas import AgentRequest, AgentResponse, AgentSource, AgentStep
+from ..models.schemas import (
+    AgentRequest,
+    AgentResponse,
+    AgentSource,
+    AgentStep,
+    FileInfo,
+)
 from ..services.agent_service import AgentService
 from .deps import get_agent_service
 
@@ -24,10 +30,17 @@ def agent(
     payload: AgentRequest,
     service: AgentService = Depends(get_agent_service),
 ) -> AgentResponse:
-    result = service.run(payload.session_id, payload.message, provider_id=payload.provider)
+    result = service.run(
+        payload.session_id,
+        payload.message,
+        provider_id=payload.provider,
+        attachment_ids=payload.attachment_ids,
+    )
     return AgentResponse(
         session_id=result.session_id,
         reply=result.reply,
         steps=[AgentStep(**step) for step in result.steps],
         sources=[AgentSource(**source) for source in result.sources],
+        files=[FileInfo(**item) for item in result.files],
+        elapsed_ms=result.elapsed_ms,
     )

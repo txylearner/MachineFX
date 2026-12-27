@@ -32,6 +32,13 @@ class Settings(BaseSettings):
     # 前端修改供应商密钥时需要携带 X-Admin-Token；为空则前端密钥管理锁定
     admin_token: SecretStr | None = None
 
+    # ---- 上传附件与生成产物 ----
+    # 文件落盘目录（生产环境建议绝对路径，例如 /srv/chatbot/data/files）
+    files_dir: str = "files"
+    upload_max_bytes: int = Field(default=10 * 1024 * 1024, ge=1)
+    upload_max_chars: int = Field(default=12000, ge=100)
+    max_attachments: int = Field(default=3, ge=1, le=5)
+
     # DeepSeek 沿用旧变量名（CHATBOT_API_KEY / CHATBOT_BASE_URL / CHATBOT_MODEL），
     # 已有 .env 不需要迁移。其余供应商各自使用 CHATBOT_<NAME>_* 变量。
     model: str = "deepseek-chat"

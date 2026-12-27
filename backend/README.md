@@ -18,7 +18,7 @@
 | 一轮对话的用户消息与助手回复写在同一事务 | `services/chat_service.py` + `append_turn()` |
 | 历史消息按关键词查询（ORM 查询表达式） | `api/sessions.py`、`repositories/session_repository.py` |
 | 网页里能搜历史消息 | `webui/js/app.js` + `search-bar` 样式 |
-| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 106 个用例 |
+| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 115 个用例 |
 | README 说明模型与数据表的对应关系，并给出 ORM 查询对应的 SQL | 本文「数据库」一节 |
 
 ## 功能
@@ -31,6 +31,7 @@
 - 多模型切换：`/chat`、`/chat/stream`、`/agent`、`/study/word` 支持可选 `provider`
   （`deepseek / kimi / glm / qwen`，默认 DeepSeek）；`GET /providers` 返回可用状态且不含密钥
 - 前端「API 密钥」弹窗：按供应商填写 / 清除 Key，服务端保存、只写不回显；写入需管理员口令
+- 附件与 Agent 产物：上传 `.txt/.md/.docx` 提取上下文，`create_docx / create_pptx / create_pdf / create_xlsx` 生成可下载文件
 - 会话与消息写入 SQLite，服务重启后历史仍在
 - 一问一答的提问与回复**在同一个事务里落库**：写失败时整轮回滚，不会留下半轮对话
 - 网页聊天界面：会话列表（消息数 + 最近时间）、历史消息、新建 / 切换 / 清空、
@@ -38,7 +39,7 @@
 - 中英文一键切换（`EN` / `中`），界面文案、空状态、提示与 toast 同步切换
 - 独立「背景颜色」面板：经典蓝 / 樱花粉 / 青绿色 / 樱花青绿渐变，和深浅色互不冲突
 - 侧边栏品牌、欢迎页、助手头像与 favicon 使用鲸鱼娘图标
-- 106 个离线测试
+- 115 个离线测试
 
 ## 第八次作业新增：Agent 与搜索
 
@@ -75,7 +76,7 @@
 ### 测试
 
 ```powershell
-python -m pytest -q                 # 106 条，全部离线
+python -m pytest -q                 # 115 条，全部离线
 python -m pytest tests/unit -q      # 循环与搜索归一化
 python -m pytest tests/integration -q
 ```
@@ -99,6 +100,21 @@ python -m pytest tests/integration -q
 - 写入保护：必须先在服务端 `.env` 设置 `CHATBOT_ADMIN_TOKEN`，并在请求头携带
   `X-Admin-Token`。未配置口令时返回 403（前端锁定），口令缺失或错误返回 401。
 - 公网部署必须使用 HTTPS；管理员口令只放服务端 `.env`，不要写进文档或截图。
+
+## 文件上传与 Agent 产物
+
+- 上传：`POST /files`（multipart 字段 `file`）接受 `.txt` / `.md` / `.docx`，默认单个最大 10MB、
+  每条消息最多 3 个附件，提取正文上限 12000 字；`.docx` 读取段落与表格，`.txt/.md` 自动尝试 UTF-8 / GB18030。
+- 上下文：`ChatRequest` / `AgentRequest` 的可选 `attachment_ids` 对应上传返回的 `id`；附件正文以
+  `[附件：文件名]` 进入本轮消息，并挂在用户消息上，后续轮次由 `history_for_model()` 继续带入。
+- 文件工具：Agent 可调用 `create_docx`、`create_pptx`、`create_pdf`、`create_xlsx`，服务端分别用
+  `python-docx`、`python-pptx`、`reportlab`（内置 STSong-Light 中文字体）、`openpyxl` 生成真实文件；
+  只接受结构化参数，不执行模型给出的任意代码。
+- 产物：文件落盘到 `CHATBOT_FILES_DIR`（生产环境 `/srv/chatbot/data/files`），元数据存 SQLite `files` 表；
+  Agent 响应新增 `files: FileInfo[]` 与 `elapsed_ms`；`GET /sessions/{id}/messages` 的每条消息新增 `files` 字段。
+- 下载：`GET /files/{file_id}/download` 返回文件与 `Content-Disposition` 文件名（含中文文件名）。
+- 限制：Agent 最多 5 轮工具循环；单页 PPT 建议 20 个要点以内，最多 30 页；Excel 每 sheet 最多 500 行；
+  删除会话会清理消息与文件元数据，磁盘上的物理文件暂不自动回收。
 
 ## 环境要求
 
@@ -409,6 +425,8 @@ python scripts/build_frontend.py --check
 | GET | `/providers` | 模型供应商、默认供应商与可用状态（不返回 Key/base_url） |
 | PUT | `/providers/{provider_id}/key` | 保存某供应商的界面 Key（需 `X-Admin-Token`，响应不回显） |
 | DELETE | `/providers/{provider_id}/key` | 清除界面 Key，回退到环境变量（需 `X-Admin-Token`） |
+| POST | `/files` | 上传附件 `.txt/.md/.docx`（multipart `file`），返回文件元数据 |
+| GET | `/files/{file_id}/download` | 下载上传附件或 Agent 生成的文档 |
 | GET | `/health` | 健康检查 |
 
 ### 1. 普通对话
@@ -485,6 +503,10 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 | `CHATBOT_TEMPERATURE` | `0.7` | 采样温度，范围 0–2 |
 | `CHATBOT_MAX_HISTORY` | `20` | 命令行版保留的最近轮数 |
 | `CHATBOT_DB_PATH` | `chat.db` | SQLite 数据库文件路径 |
+| `CHATBOT_FILES_DIR` | `files` | 上传附件与生成产物的落盘目录（生产环境 `/srv/chatbot/data/files`） |
+| `CHATBOT_UPLOAD_MAX_BYTES` | `10485760` | 单个上传文件最大字节数（10MB） |
+| `CHATBOT_UPLOAD_MAX_CHARS` | `12000` | 每个上传文件提取正文的最大字符数 |
+| `CHATBOT_MAX_ATTACHMENTS` | `3` | 单条消息最多携带的附件数 |
 
 ## 测试
 
@@ -492,7 +514,7 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 python -m pytest -q
 ~~~
 
-106 个用例全部离线：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
+115 个用例全部离线：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
 不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。
 
 | 文件 | 覆盖内容 |
@@ -512,6 +534,8 @@ python -m pytest -q
 | `tests/integration/test_providers.py` | `/providers` 目录、四家供应商路由、默认供应商、切换后共享历史、未知 400 / 未配置 503、`/api` 别名 |
 | `tests/unit/test_provider_keys.py` | 密钥文件持久化、未知供应商 / 空 Key 拒绝、快照隔离、损坏文件显式报错 |
 | `tests/integration/test_provider_keys.py` | 管理员口令 401 / 未配置 403、保存与清除、运行时优先于环境变量、Key 不回显、持久化与路由联动 |
+| `tests/unit/test_document_tools.py` | docx/pptx/pdf/xlsx 生成结果可被对应库重新打开，中文内容与页数正确 |
+| `tests/integration/test_files_api.py` | 上传/下载、txt/md/docx 文本提取、附件进入当前与后续上下文、Agent 生成 PPT 和 docx/pdf/xlsx、文件卡片元数据历史 |
 
 ## 命令行版仍可用
 
@@ -531,6 +555,8 @@ python -m chatbot
   `id/label/model/available/is_default/key_source`，前端只能传供应商 ID，不能指定任意 `base_url`
 - 前端写 Key 的接口必须携带管理员口令；`provider_keys.json`（含明文 Key）已被忽略且以 0600 权限写入，
   不要提交、不要放进公开备份；公网必须走 HTTPS
+- 上传只接受 `.txt/.md/.docx` 并限制大小/字符数；`.docx` 先检查压缩包解压体积；生成的产物不执行模型代码
+- 上传与生成的文件保存在 `CHATBOT_FILES_DIR`，下载统一经 `/files/{id}/download`；备份归档含明文业务数据，请妥善保管
 - 数据库文件（`*.db`）已被 `.gitignore` 忽略
 - 提示词、模型调用与存储逻辑全部在服务端，前端页面拿不到这些源码
 

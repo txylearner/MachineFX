@@ -17,7 +17,12 @@ def chat(
     payload: ChatRequest,
     service: ChatService = Depends(get_chat_service),
 ) -> ChatResponse:
-    reply = service.reply(payload.session_id, payload.message, provider_id=payload.provider)
+    reply = service.reply(
+        payload.session_id,
+        payload.message,
+        provider_id=payload.provider,
+        attachment_ids=payload.attachment_ids,
+    )
     return ChatResponse(session_id=payload.session_id.strip(), reply=reply)
 
 
@@ -26,5 +31,10 @@ def chat_stream(
     payload: ChatRequest,
     service: ChatService = Depends(get_chat_service),
 ) -> StreamingResponse:
-    stream = service.stream(payload.session_id, payload.message, provider_id=payload.provider)
+    stream = service.stream(
+        payload.session_id,
+        payload.message,
+        provider_id=payload.provider,
+        attachment_ids=payload.attachment_ids,
+    )
     return StreamingResponse(stream, media_type="text/plain; charset=utf-8")

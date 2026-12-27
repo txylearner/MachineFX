@@ -14,6 +14,13 @@ export DEBIAN_FRONTEND=noninteractive
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf '错误：%s\n' "$*" >&2; exit 1; }
+append_env_if_missing() {
+    local key="$1" value="$2"
+    if ! grep -q "^${key}=" "${ENV_FILE}" 2>/dev/null; then
+        printf '\n%s=%s\n' "${key}" "${value}" >> "${ENV_FILE}"
+        echo "已向已有 .env 追加 ${key}"
+    fi
+}
 
 [[ "${EUID}" -eq 0 ]] || die "请用 root 或 sudo 运行本脚本。"
 
@@ -96,6 +103,12 @@ PY
 else
     echo "保留已有的 ${ENV_FILE}（不覆盖）。"
 fi
+
+# 老版本服务器升级时，为已有 .env 补上新功能需要的默认项（不覆盖已有值）。
+append_env_if_missing "CHATBOT_FILES_DIR" "${DATA_DIR}/files"
+append_env_if_missing "CHATBOT_UPLOAD_MAX_BYTES" "10485760"
+append_env_if_missing "CHATBOT_UPLOAD_MAX_CHARS" "12000"
+append_env_if_missing "CHATBOT_MAX_ATTACHMENTS" "3"
 
 # 让 chatbot 用户拥有代码、模板和虚拟环境；数据目录与备份目录已单独创建。
 chown -R "${APP_USER}:${APP_USER}" "${APP_DIR}"

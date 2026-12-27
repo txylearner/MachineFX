@@ -16,11 +16,12 @@ from typing import Any
 from openai import OpenAI
 
 from ..core.config import Settings
-from ..core.exceptions import EmptyFieldError, ModelCallError
+from ..core.exceptions import EmptyFieldError, ModelCallError, ServiceUnavailableError
 from ..llm.chat import complete_chat, stream_chat
 from ..llm.providers import Provider, resolve_model
 from ..repositories.session_repository import SessionRepository
 from ..models.schemas import Message
+from .file_service import FileService
 
 
 class ChatService:
@@ -31,12 +32,14 @@ class ChatService:
         client: OpenAI | None = None,
         clients: Mapping[str, Any] | None = None,
         provider_keys: Mapping[str, str] | None = None,
+        files: FileService | None = None,
     ) -> None:
         self._repository = repository
         self._settings = settings
         self._client = client
         self._clients = dict(clients or {})
         self._provider_keys = dict(provider_keys or {})
+        self._files = files
 
     @staticmethod
     def _clean(session_id: str, message: str) -> tuple[str, str]:
@@ -58,21 +61,43 @@ class ChatService:
             clients=self._clients,
         )
 
-    def _pending_messages(self, session_id: str, message: str) -> list[Message]:
-        """发给模型的消息：系统提示 + 已存历史 + 本轮提问（还没落库）。"""
-        return [
-            *self._repository.build_messages(session_id),
-            {"role": "user", "content": message},
-        ]
+    def _pending_messages(
+        self,
+        session_id: str,
+        message: str,
+        attachment_ids: list[str] | None = None,
+    ) -> tuple[list[Message], list[str]]:
+        """发给模型的消息：系统提示 + 已存历史 + 本轮提问 + 附件上下文。"""
+        content = message
+        upload_ids: list[str] = []
+        if attachment_ids:
+            if self._files is None:
+                raise ServiceUnavailableError("附件功能不可用")
+            context, upload_ids = self._files.attachment_context(attachment_ids)
+            content += context
+        return (
+            [
+                *self._repository.build_messages(session_id),
+                {"role": "user", "content": content},
+            ],
+            upload_ids,
+        )
 
-    def reply(self, session_id: str, message: str, provider_id: str | None = None) -> str:
+    def reply(
+        self,
+        session_id: str,
+        message: str,
+        provider_id: str | None = None,
+        attachment_ids: list[str] | None = None,
+    ) -> str:
         """一次性回复：模型成功返回后，提问与回复在同一事务里写入。"""
         session_id, message = self._clean(session_id, message)
         provider, client = self._binding(provider_id)
+        pending, upload_ids = self._pending_messages(session_id, message, attachment_ids)
 
         try:
             answer = complete_chat(
-                self._pending_messages(session_id, message),
+                pending,
                 provider=provider,
                 settings=self._settings,
                 client=client,
@@ -80,7 +105,9 @@ class ChatService:
         except Exception as exc:  # noqa: BLE001 - 统一转成 502，不泄露上游细节
             raise ModelCallError(f"模型调用失败：{type(exc).__name__}") from exc
 
-        self._repository.append_turn(session_id, message, answer)
+        user_message_id, _ = self._repository.append_turn(session_id, message, answer)
+        if upload_ids and self._files is not None:
+            self._files.link(upload_ids, user_message_id)
         return answer
 
     def stream(
@@ -88,11 +115,14 @@ class ChatService:
         session_id: str,
         message: str,
         provider_id: str | None = None,
+        attachment_ids: list[str] | None = None,
     ) -> Iterator[str]:
         """流式回复：边产出边发送，结束时把这一轮整体写回历史。"""
         session_id, message = self._clean(session_id, message)
         provider, client = self._binding(provider_id)
-        messages = self._pending_messages(session_id, message)
+        messages, upload_ids = self._pending_messages(
+            session_id, message, attachment_ids
+        )
 
         def generate() -> Iterator[str]:
             chunks: list[str] = []
@@ -109,8 +139,10 @@ class ChatService:
                 # 正常结束、报错、客户端断开都会走到这里；
                 # 一个字节都没生成时什么都不写，避免留下空的半轮对话
                 if chunks:
-                    self._repository.append_turn(
+                    user_message_id, _ = self._repository.append_turn(
                         session_id, message, "".join(chunks)
                     )
+                    if upload_ids and self._files is not None:
+                        self._files.link(upload_ids, user_message_id)
 
         return generate()

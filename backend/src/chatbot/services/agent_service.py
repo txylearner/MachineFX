@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -18,6 +19,7 @@ from ..core.exceptions import (
     EmptyFieldError,
     EmptyReplyError,
     ModelCallError,
+    ServiceUnavailableError,
 )
 from ..core.prompts import AGENT_SYSTEM_PROMPT
 from ..llm.chat import create_client
@@ -25,6 +27,8 @@ from ..llm.providers import Provider, resolve_model, resolve_provider
 from ..repositories.search_repository import DeepSeekSearchRepository, SearchRepository
 from ..repositories.session_repository import SessionRepository
 from .agent_loop import AgentRun, run_agent
+from .artifact_service import ArtifactService
+from .file_service import FileService
 
 
 @dataclass
@@ -33,6 +37,8 @@ class AgentResult:
     reply: str
     steps: list[dict[str, Any]] = field(default_factory=list)
     sources: list[dict[str, str]] = field(default_factory=list)
+    files: list[dict[str, Any]] = field(default_factory=list)
+    elapsed_ms: int = 0
 
 
 class AgentService:
@@ -44,6 +50,7 @@ class AgentService:
         search: SearchRepository | None = None,
         clients: Mapping[str, Any] | None = None,
         provider_keys: Mapping[str, str] | None = None,
+        files: FileService | None = None,
     ) -> None:
         self._repository = repository
         self._settings = settings
@@ -51,13 +58,16 @@ class AgentService:
         self._search = search
         self._clients = dict(clients or {})
         self._provider_keys = dict(provider_keys or {})
+        self._files = files
 
     def run(
         self,
         session_id: str,
         message: str,
         provider_id: str | None = None,
+        attachment_ids: list[str] | None = None,
     ) -> AgentResult:
+        started = time.perf_counter()
         session_id, message = self._clean(session_id, message)
         provider, client = resolve_model(
             self._settings,
@@ -67,10 +77,17 @@ class AgentService:
             clients=self._clients,
         )
 
+        attachment_text = ""
+        upload_ids: list[str] = []
+        if attachment_ids:
+            if self._files is None:
+                raise ServiceUnavailableError("附件功能不可用")
+            attachment_text, upload_ids = self._files.attachment_context(attachment_ids)
+
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": AGENT_SYSTEM_PROMPT},
-            *(self._repository.messages(session_id) or []),
-            {"role": "user", "content": message},
+            *self._repository.history_for_model(session_id),
+            {"role": "user", "content": message + attachment_text},
         ]
 
         try:
@@ -84,12 +101,21 @@ class AgentService:
         if not reply:
             raise EmptyReplyError("模型没有返回内容")
 
-        self._repository.append_turn(session_id, message, reply)
+        user_message_id, assistant_message_id = self._repository.append_turn(
+            session_id, message, reply
+        )
+        if upload_ids and self._files is not None:
+            self._files.link(upload_ids, user_message_id)
+        if run.files and self._files is not None:
+            self._files.link([item["id"] for item in run.files], assistant_message_id)
+        elapsed_ms = max(0, int((time.perf_counter() - started) * 1000))
         return AgentResult(
             session_id=session_id,
             reply=reply,
             steps=list(run.steps),
             sources=list(run.sources),
+            files=list(run.files),
+            elapsed_ms=elapsed_ms,
         )
 
     def _run_loop(
@@ -106,6 +132,9 @@ class AgentService:
             search=self._search or self._default_search(),
             temperature=provider.temperature,
             max_steps=self._settings.agent_max_steps,
+            artifacts=(
+                ArtifactService(self._files) if self._files is not None else None
+            ),
         )
 
     def _default_search(self) -> SearchRepository:

@@ -21,7 +21,7 @@
 | `Caddyfile` | 带占位符的 Caddy 配置模板（不要直接复制到 `/etc/caddy`） |
 | `env.production.example` | 生产 `.env` 模板（首次安装复制为 `backend/.env`，并写入随机管理员口令） |
 | `chatbot.service` | systemd 服务单元（Uvicorn 只监听 127.0.0.1:8000，单 worker） |
-| `backup.sh` + `chatbot-backup.*` | 每天备份 SQLite、`provider_keys.json` 与 `.env`，保留 14 天 |
+| `backup.sh` + `chatbot-backup.*` | 每天备份 SQLite、`provider_keys.json`、上传/生成文件与 `.env`，保留 14 天 |
 
 ## 前置条件
 
@@ -186,7 +186,7 @@ sudo systemctl start chatbot-backup.service
 sudo ls -la /srv/chatbot/backups
 ```
 
-每个备份目录包含 `chat.db`（SQLite 在线备份）、`provider_keys.json`、`backend.env`。
+每个备份目录包含 `chat.db`（SQLite 在线备份）、`provider_keys.json`、`backend.env`，以及 `files.tar.gz`（上传附件与 Agent 生成产物）。
 备份目录默认 700、文件 600，但其中含明文密钥，请勿公开传播或提交到 Git；如需异地备份请先加密。
 
 恢复示例（会覆盖当前数据，先停服务）：
@@ -197,6 +197,14 @@ sudo cp /srv/chatbot/backups/<时间戳>/chat.db /srv/chatbot/data/chat.db
 sudo chown chatbot:chatbot /srv/chatbot/data/chat.db
 sudo chmod 600 /srv/chatbot/data/chat.db
 sudo systemctl start chatbot
+```
+
+如需同时恢复上传附件与生成文件：
+
+```bash
+sudo tar -xzf /srv/chatbot/backups/<时间戳>/files.tar.gz -C /srv/chatbot/data
+sudo chown -R chatbot:chatbot /srv/chatbot/data/files
+sudo systemctl restart chatbot
 ```
 
 ## 8. 安全与限制

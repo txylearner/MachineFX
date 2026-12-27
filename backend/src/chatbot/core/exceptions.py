@@ -40,6 +40,18 @@ class ForbiddenError(ChatbotError):
     status_code = 403
 
 
+class InvalidUploadError(ChatbotError):
+    """上传文件类型、大小或内容不合法。"""
+
+    status_code = 400
+
+
+class MissingFileError(ChatbotError):
+    """请求的文件不存在。"""
+
+    status_code = 404
+
+
 class SessionNotFoundError(ChatbotError):
     """会话不存在。"""
 

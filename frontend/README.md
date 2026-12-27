@@ -32,7 +32,7 @@ npm run preview
 
 | store | 内容 |
 | --- | --- |
-| `stores/chat.js` | State：会话、当前会话、消息、loading/error/sending、agentMode、providers/provider（写 localStorage）、adminRequired、steps/sources；Getter：标题、条数、筛选后的会话、`modelLabel / providerOptions / composerPlaceholder`；Action：`loadProviders / setProvider / loadSessions / loadMessages / newSession / removeSession / send / stop / toggleAgent` |
+| `stores/chat.js` | State：会话、当前会话、消息、loading/error/sending、agentMode、providers/provider（写 localStorage）、adminRequired、pendingFiles/uploading、steps/sources；Getter：标题、条数、筛选后的会话、`modelLabel / providerOptions / composerPlaceholder / fileCount`；Action：`loadProviders / setProvider / loadSessions / loadMessages / uploadFiles / removePendingFile / newSession / removeSession / send / stop / toggleAgent` |
 | `stores/ui.js` | 主题（深/浅，写 localStorage）与侧栏开合 |
 
 约定：**组件不直接改 state**，一律调 Action；前端状态只是缓存，刷新以后端为准。
@@ -46,24 +46,25 @@ src/
 ├── App.vue                 # 顶部导航（router-link + API 密钥按钮）+ <router-view> + Naive UI Provider
 ├── theme.js                # Naive UI 主题变量（亮/暗）
 ├── assets/main.css         # 设计变量与全局样式
-├── api/client.js           # 统一 base、统一错误（ApiError.status）、各接口
+├── api/client.js           # 统一 base、统一错误（ApiError.status）、各接口与文件上传
 ├── api/stream.js           # /chat/stream 逐块读取
-├── stores/chat.js          # 会话 / 消息 / Agent 过程
+├── stores/chat.js          # 会话 / 消息 / Agent 过程 / 待发送附件
 ├── stores/ui.js            # 主题 / 侧栏
 ├── router/index.js         # 路由表
 ├── views/
-│   ├── ChatView.vue        # 侧栏 + 头部 + 消息 + 模型选择 + Agent 开关 + 输入框 + 错误条
+│   ├── ChatView.vue        # 侧栏 + 头部 + 消息 + 模型选择 + 附件上传 + 实时耗时 + Agent 开关 + 输入框 + 错误条
 │   ├── SessionsView.vue    # 会话卡片：打开 / 删除 / 新建 + 关于
 │   └── NotFoundView.vue    # 404
 └── components/
     ├── AppSidebar.vue      # 会话列表、搜索、新建、主题
     ├── ChatHeader.vue      # 标题、当前模型标签、消息数、删除确认
     ├── MessageList.vue     # 骨架屏 / 空状态 / 气泡 / Agent 过程插槽
-    ├── MessageBubble.vue   # 气泡、代码块、复制、流式光标
-    ├── ChatComposer.vue    # 输入区：Enter 发送、Shift+Enter 换行、生成中变「停止」
+    ├── MessageBubble.vue   # 气泡、代码块、复制、流式光标、耗时、文件卡片
+    ├── ChatComposer.vue    # 输入区：Enter 发送、Shift+Enter 换行、附件上传、生成中变「停止」
     ├── EmptyState.vue      # 空状态与示例话题
     ├── AgentSteps.vue      # steps（已搜索：关键词 + 条数）与 sources（可点击链接）
-    └── ProviderKeyModal.vue # 顶栏 API 密钥弹窗：逐家填写/清除、管理员口令、状态标签
+    ├── ProviderKeyModal.vue # 顶栏 API 密钥弹窗：逐家填写/清除、管理员口令、状态标签
+    └── FileCards.vue       # 消息下方文件卡片：类型图标、大小、下载链接
 ```
 
 ## 交互要点
@@ -72,12 +73,14 @@ src/
   弹窗通过 `GET /api/providers` 读取 `key_source` 与 `admin_required`；未配置服务端 `CHATBOT_ADMIN_TOKEN` 时整块锁定，
   配置后需要在弹窗输入管理员口令（只存 sessionStorage），通过 `X-Admin-Token` 请求头提交，输入框保存成功后清空；
 - **模型切换**：输入区上方的 `n-select` 读取 `GET /api/providers`；未配置 Key 的供应商置灰，选择写入 localStorage。发送时把 `provider` 传给 `/chat/stream` 或 `/agent`，切换供应商不会丢当前会话历史；
-- **Agent 开关**：关闭时走 `/chat/stream`（流式），开启时走 `/agent`（整包返回）；
-- **等待提示**：Agent 运行期间先显示「正在思考…」，1.8 秒后切「正在搜索…」；
+- **附件上传**：输入框回形针选择 `.txt / .md / .docx`（最多 3 个、单个 10MB），先调 `POST /api/files` 上传，再在发送时带 `attachment_ids`；失败时附件放回待发送区，输入文本回填；
+- **文件产物**：Agent 返回的 `files` 渲染在回复下方，点击卡片下载；上传附件在用户消息下方显示；刷新会话时由 `GET /api/sessions/{id}/messages` 返回的 `files` 恢复；
+- **耗时反馈**：发送期间显示“正在处理… 已用 N 秒”（100ms 刷新），结束后消息元信息显示“用时 X s”（后端响应同时带 `elapsed_ms`）；
+- **Agent 开关**：关闭时走 `/chat/stream`（流式），开启时走 `/agent`（整包返回，可调用搜索与文件工具）；
 - **过程与来源**：响应里的 `steps` / `sources` 渲染在最后一条回复下方，来源链接新窗口打开；
 - **停止**：两种模式都用 `AbortController`，已生成的内容保留；
-- **错误分流**：404 提示会话不存在，502/503 提示服务异常，网络错误提示后端未连接；重试按钮只在可重试时给；
-- **自动滚动**：新消息或 Agent 过程出现时滚到底部；
+- **错误分流**：404 提示会话不存在，502/503 提示服务异常，网络错误提示服务无法连接；重试按钮只在可重试时给；
+- **自动滚动**：新消息、Agent 过程或文件卡片出现时滚到底部；
 - **窄屏**：≤960px 侧栏变抽屉，输入区与提示条收窄。
 
 ## 对接的接口
@@ -85,11 +88,13 @@ src/
 | 前端动作 | 接口 |
 | --- | --- |
 | 模型目录 | `GET /api/providers` |
+| 上传附件 | `POST /api/files`（multipart `file`，txt / md / docx） |
+| 下载附件/产物 | `GET /api/files/{id}/download` |
 | 保存供应商密钥 | `PUT /api/providers/{id}/key`（`X-Admin-Token`） |
 | 清除供应商密钥 | `DELETE /api/providers/{id}/key`（`X-Admin-Token`） |
 | 会话列表 | `GET /api/sessions/overview` |
-| 打开会话 | `GET /api/sessions/{id}/messages` |
+| 打开会话 | `GET /api/sessions/{id}/messages`（返回每条消息的 `files`） |
 | 普通发送 | `POST /api/chat/stream` |
-| Agent 发送 | `POST /api/agent` |
+| Agent 发送 | `POST /api/agent`（返回 `reply + steps + sources + files + elapsed_ms`） |
 | 删除会话 | `DELETE /api/sessions/{id}` |
 | 连接状态 | 任一请求成功即在线，失败切红并提示 |

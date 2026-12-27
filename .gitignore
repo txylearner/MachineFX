@@ -48,6 +48,7 @@ Thumbs.db
 # 前端保存的供应商 API 密钥（服务端运行时文件，禁止提交）
 provider_keys.json
 provider_keys.json.tmp
+files/
 
 # 本地发布包（用 deploy/package_release.py 生成）
 release/

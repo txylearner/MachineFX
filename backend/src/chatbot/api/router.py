@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from . import agent, chat, providers, sessions, study, system
+from . import agent, chat, files, providers, sessions, study, system
 
 router = APIRouter()
 router.include_router(system.router)
@@ -13,3 +13,4 @@ router.include_router(sessions.router)
 router.include_router(study.router)
 router.include_router(agent.router)
 router.include_router(providers.router)
+router.include_router(files.router)

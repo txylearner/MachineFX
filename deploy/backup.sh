@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 备份 chat.db、运行时 Key 文件与生产 .env；由 systemd timer 每天执行。
+# 备份 chat.db、运行时 Key 文件、上传/生成文件目录与生产 .env；由 systemd timer 每天执行。
 # 备份里包含明文密钥，默认权限 600/700，请勿上传到公开位置。
 set -euo pipefail
 
@@ -20,6 +20,7 @@ read_env() {
 
 DB_PATH="${CHATBOT_DB_PATH:-$(read_env CHATBOT_DB_PATH "${DATA_DIR}/chat.db")}"
 KEYS_PATH="${CHATBOT_PROVIDER_KEYS_PATH:-$(read_env CHATBOT_PROVIDER_KEYS_PATH "${DATA_DIR}/provider_keys.json")}"
+FILES_DIR="${CHATBOT_FILES_DIR:-$(read_env CHATBOT_FILES_DIR "${DATA_DIR}/files")}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 TARGET="${BACKUP_DIR}/${STAMP}"
 
@@ -38,6 +39,10 @@ fi
 if [[ -f "${ENV_FILE}" ]]; then
     cp -p "${ENV_FILE}" "${TARGET}/backend.env"
     chmod 600 "${TARGET}/backend.env"
+fi
+if [[ -d "${FILES_DIR}" ]]; then
+    tar -czf "${TARGET}/files.tar.gz" -C "$(dirname "${FILES_DIR}")" "$(basename "${FILES_DIR}")"
+    chmod 600 "${TARGET}/files.tar.gz"
 fi
 
 find "${BACKUP_DIR}" -mindepth 1 -maxdepth 1 -type d -mtime +"${RETENTION_DAYS}" \

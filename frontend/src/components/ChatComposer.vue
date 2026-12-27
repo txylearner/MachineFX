@@ -1,23 +1,46 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { NInput } from 'naive-ui'
-import { Send, Square } from 'lucide-vue-next'
+import { Paperclip, Send, Square, X } from 'lucide-vue-next'
 
 const props = defineProps({
   sending: { type: Boolean, default: false },
+  uploading: { type: Boolean, default: false },
   placeholder: { type: String, default: '给 AI 发消息…' },
+  files: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['send', 'stop'])
+const emit = defineEmits(['send', 'stop', 'attach', 'remove'])
 
 const value = ref('')
 const inputRef = ref(null)
-const canSend = computed(() => value.value.trim().length > 0 && !props.sending)
+const fileInputRef = ref(null)
+const canSend = computed(
+  () => value.value.trim().length > 0 && !props.sending && !props.uploading,
+)
 
 function submit() {
   const text = value.value.trim()
-  if (!text || props.sending) return
+  if (!text || props.sending || props.uploading) return
   emit('send', text)
   value.value = ''
+}
+
+function pickFiles() {
+  if (props.sending || props.uploading) return
+  fileInputRef.value?.click()
+}
+
+function onFiles(event) {
+  const files = Array.from(event.target.files || [])
+  event.target.value = ''
+  if (files.length) emit('attach', files)
+}
+
+function sizeLabel(size) {
+  const bytes = Number(size) || 0
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 function onKeydown(event) {
@@ -47,10 +70,48 @@ defineExpose({
       :placeholder="placeholder"
     />
 
-    <div class="bar">
-      <span class="hint">
-        <kbd>Enter</kbd> 发送 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行
+    <div v-if="files.length || uploading" class="attachments">
+      <span v-for="file in files" :key="file.id" class="attachment-chip">
+        <Paperclip :size="12" />
+        <span class="attachment-name">{{ file.name }}</span>
+        <span class="attachment-size">{{ sizeLabel(file.size) }}</span>
+        <button
+          type="button"
+          class="attachment-remove"
+          :disabled="sending"
+          aria-label="移除附件"
+          @click="emit('remove', file.id)"
+        >
+          <X :size="12" />
+        </button>
       </span>
+      <span v-if="uploading" class="attachment-chip uploading">正在上传…</span>
+    </div>
+
+    <div class="bar">
+      <div class="left">
+        <button
+          type="button"
+          class="attach-btn"
+          :disabled="sending || uploading"
+          aria-label="上传附件（txt / md / docx）"
+          title="上传附件：.txt / .md / .docx（最多 3 个，单个最大 10MB）"
+          @click="pickFiles"
+        >
+          <Paperclip :size="15" />
+        </button>
+        <input
+          ref="fileInputRef"
+          class="file-input"
+          type="file"
+          accept=".txt,.md,.docx"
+          multiple
+          @change="onFiles"
+        />
+        <span class="hint">
+          <kbd>Enter</kbd> 发送 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行
+        </span>
+      </div>
       <div class="right">
         <span v-if="value.length" class="count">{{ value.length }}</span>
         <button
@@ -93,6 +154,87 @@ defineExpose({
   justify-content: space-between;
   gap: 12px;
   padding: 6px 4px 0;
+}
+
+.left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.attach-btn {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  color: var(--text-3);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.attach-btn:hover:not(:disabled) {
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.attach-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.file-input {
+  display: none;
+}
+
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 4px 8px;
+}
+
+.attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 280px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-size: 10.5px;
+}
+
+.attachment-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.attachment-size {
+  flex: 0 0 auto;
+  color: var(--text-3);
+}
+
+.attachment-remove {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  padding: 2px;
+  color: var(--text-3);
+  border-radius: 4px;
+}
+
+.attachment-remove:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+
+.attachment-chip.uploading {
+  color: var(--accent);
 }
 
 .hint {
@@ -145,9 +287,6 @@ defineExpose({
 @media (max-width: 640px) {
   .hint {
     display: none;
-  }
-  .bar {
-    justify-content: flex-end;
   }
 }
 </style>

@@ -16,17 +16,20 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Protocol
 
-from sqlalchemy import delete, func, literal_column, select, update
+from sqlalchemy import delete, func, literal_column, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session as OrmSession
 
 from ..core.clock import utc_now_iso
+from ..core.context import format_attachments
 from ..core.exceptions import StorageError
 from ..core.prompts import SYSTEM_PROMPT
 from ..db.engine import create_session_factory, get_engine, session_scope
+from ..db.file_models import StoredFile
 from ..db.models import ChatMessage, ChatSession
 from ..db.schema import init_schema
 from ..models.schemas import Message
+from .file_repository import public_file
 
 
 class SessionRepository(Protocol):
@@ -48,13 +51,19 @@ class SessionRepository(Protocol):
 
     def append_turn(
         self, session_id: str, user_content: str, assistant_content: str
-    ) -> None: ...
+    ) -> tuple[int, int]: ...
 
     def clear(self, session_id: str) -> bool: ...
 
     def reset(self) -> None: ...
 
     def build_messages(self, session_id: str) -> list[Message]: ...
+
+    def messages_with_files(
+        self, session_id: str, keyword: str | None = None
+    ) -> list[dict] | None: ...
+
+    def history_for_model(self, session_id: str) -> list[Message]: ...
 
 
 class SQLiteSessionRepository:
@@ -171,6 +180,34 @@ class SQLiteSessionRepository:
             rows = session.execute(stmt).all()
         return [{"role": role, "content": content} for role, content in rows]
 
+    def messages_with_files(
+        self, session_id: str, keyword: str | None = None
+    ) -> list[dict[str, object]] | None:
+        """历史消息 + 每条消息关联的附件/产物元数据，供前端渲染文件卡片。"""
+        keyword = (keyword or "").strip()
+        with self._scope() as session:
+            if session.get(ChatSession, session_id) is None:
+                return None
+            stmt = (
+                select(ChatMessage.id, ChatMessage.role, ChatMessage.content)
+                .where(ChatMessage.session_id == session_id)
+                .order_by(ChatMessage.id)
+            )
+            if keyword:
+                stmt = stmt.where(
+                    ChatMessage.content.contains(keyword, autoescape=True)
+                )
+            rows = session.execute(stmt).all()
+            files = self._files_by_message(session, [row.id for row in rows])
+        return [
+            {
+                "role": row.role,
+                "content": row.content,
+                "files": files.get(row.id, []),
+            }
+            for row in rows
+        ]
+
     # ---------- 写入 ----------
 
     def add_message(self, session_id: str, role: str, content: str) -> None:
@@ -182,7 +219,7 @@ class SQLiteSessionRepository:
 
     def append_turn(
         self, session_id: str, user_content: str, assistant_content: str
-    ) -> None:
+    ) -> tuple[int, int]:
         """把一轮对话的提问与回复写在同一个事务里。
 
         两次插入都在同一个 Session 中完成、最后一起提交：
@@ -191,20 +228,30 @@ class SQLiteSessionRepository:
         now = utc_now_iso()
         with self._scope() as session:
             self._ensure_session(session, session_id, now)
-            self._insert_message(session, session_id, "user", user_content, now)
+            user_message = self._insert_message(
+                session, session_id, "user", user_content, now
+            )
             session.flush()
-            self._insert_message(
+            assistant_message = self._insert_message(
                 session, session_id, "assistant", assistant_content, now
             )
             session.flush()
             self._touch_session(session, session_id, now)
+        return user_message.id, assistant_message.id
 
     def clear(self, session_id: str) -> bool:
-        """删除会话；消息通过外键 ON DELETE CASCADE 一起删除。"""
+        """删除会话；消息通过外键级联，文件元数据按 message_id 一并清理。"""
         with self._scope() as session:
             stored = session.get(ChatSession, session_id)
             if stored is None:
                 return False
+            if self._has_files_table(session):
+                message_ids = select(ChatMessage.id).where(
+                    ChatMessage.session_id == session_id
+                )
+                session.execute(
+                    delete(StoredFile).where(StoredFile.message_id.in_(message_ids))
+                )
             session.delete(stored)
         return True
 
@@ -217,8 +264,43 @@ class SQLiteSessionRepository:
     # ---------- 给模型用 ----------
 
     def build_messages(self, session_id: str) -> list[Message]:
-        history = self.messages(session_id) or []
+        history = self.history_for_model(session_id)
         return [{"role": "system", "content": SYSTEM_PROMPT}, *history]
+
+    def history_for_model(self, session_id: str) -> list[Message]:
+        """给模型的对话历史：把曾经上传并挂在该消息上的附件文本重新并入上下文。"""
+        with self._scope() as session:
+            if session.get(ChatSession, session_id) is None:
+                return []
+            rows = session.execute(
+                select(ChatMessage.id, ChatMessage.role, ChatMessage.content)
+                .where(ChatMessage.session_id == session_id)
+                .order_by(ChatMessage.id)
+            ).all()
+            uploads: dict[int, list[StoredFile]] = {}
+            if rows and self._has_files_table(session):
+                ids = [row.id for row in rows]
+                records = session.scalars(
+                    select(StoredFile)
+                    .where(
+                        StoredFile.message_id.in_(ids),
+                        StoredFile.kind == "upload",
+                    )
+                    .order_by(StoredFile.created_at, StoredFile.id)
+                ).all()
+                for record in records:
+                    if record.message_id is not None:
+                        uploads.setdefault(record.message_id, []).append(record)
+            history: list[Message] = []
+            for row in rows:
+                content = row.content
+                attachments = uploads.get(row.id, [])
+                if attachments:
+                    content += format_attachments(
+                        (item.filename, item.text_content or "") for item in attachments
+                    )
+                history.append({"role": row.role, "content": content})
+            return history
 
     # ---------- 内部：SQLAlchemy 语句 ----------
 
@@ -244,15 +326,15 @@ class SQLiteSessionRepository:
         role: str,
         content: str,
         created_at: str,
-    ) -> None:
-        session.add(
-            ChatMessage(
-                session_id=session_id,
-                role=role,
-                content=content,
-                created_at=created_at,
-            )
+    ) -> ChatMessage:
+        message = ChatMessage(
+            session_id=session_id,
+            role=role,
+            content=content,
+            created_at=created_at,
         )
+        session.add(message)
+        return message
 
     def _touch_session(
         self, session: OrmSession, session_id: str, now: str
@@ -262,3 +344,37 @@ class SQLiteSessionRepository:
             .where(ChatSession.id == session_id)
             .values(updated_at=now)
         )
+
+    @staticmethod
+    def _has_files_table(session: OrmSession) -> bool:
+        """旧库在首次访问文件功能前可能还没有 files 表，模型历史读取要优雅降级。"""
+        statement = text(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'files'"
+        )
+        return session.execute(statement).first() is not None
+
+    def _files_by_message(
+        self, session: OrmSession, message_ids: list[int]
+    ) -> dict[int, list[dict[str, object]]]:
+        if not message_ids or not self._has_files_table(session):
+            return {}
+        records = session.scalars(
+            select(StoredFile)
+            .where(StoredFile.message_id.in_(message_ids))
+            .order_by(StoredFile.created_at, StoredFile.id)
+        ).all()
+        grouped: dict[int, list[dict[str, object]]] = {}
+        for record in records:
+            if record.message_id is None:
+                continue
+            grouped.setdefault(record.message_id, []).append(
+                public_file(
+                    file_id=record.id,
+                    kind=record.kind,
+                    filename=record.filename,
+                    mime_type=record.mime_type,
+                    size_bytes=record.size_bytes,
+                    created_at=record.created_at,
+                )
+            )
+        return grouped

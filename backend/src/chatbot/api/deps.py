@@ -13,6 +13,7 @@ from fastapi import Depends, Request
 from ..core.config import get_settings
 from ..llm.key_store import FileProviderKeyStore
 from ..llm.providers import resolve_provider
+from ..repositories.file_repository import SQLiteFileRepository
 from ..repositories.search_repository import (
     DeepSeekSearchRepository,
     SearchRepository,
@@ -20,6 +21,7 @@ from ..repositories.search_repository import (
 from ..repositories.session_repository import SessionRepository
 from ..services.agent_service import AgentService
 from ..services.chat_service import ChatService
+from ..services.file_service import FileService
 from ..services.study_service import StudyService
 
 
@@ -55,11 +57,22 @@ def get_provider_keys(request: Request) -> dict[str, str]:
     return get_provider_key_store(request).keys()
 
 
+def get_file_service(request: Request) -> FileService:
+    """文件服务：由 lifespan 初始化，直接调用时兜底创建。"""
+    service = getattr(request.app.state, "file_service", None)
+    if service is None:
+        settings = get_settings()
+        service = FileService(SQLiteFileRepository(settings.db_path), settings)
+        request.app.state.file_service = service
+    return service
+
+
 def get_chat_service(
     repository: SessionRepository = Depends(get_repository),
     client=Depends(get_model_client),
     clients=Depends(get_model_clients),
     provider_keys=Depends(get_provider_keys),
+    files: FileService = Depends(get_file_service),
 ) -> ChatService:
     return ChatService(
         repository,
@@ -67,6 +80,7 @@ def get_chat_service(
         client=client,
         clients=clients,
         provider_keys=provider_keys,
+        files=files,
     )
 
 
@@ -107,6 +121,7 @@ def get_agent_service(
     clients=Depends(get_model_clients),
     search: SearchRepository = Depends(get_search_repository),
     provider_keys=Depends(get_provider_keys),
+    files: FileService = Depends(get_file_service),
 ) -> AgentService:
     return AgentService(
         repository,
@@ -115,4 +130,5 @@ def get_agent_service(
         search=search,
         clients=clients,
         provider_keys=provider_keys,
+        files=files,
     )

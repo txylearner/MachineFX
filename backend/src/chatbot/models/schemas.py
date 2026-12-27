@@ -11,6 +11,18 @@ from pydantic import BaseModel, Field
 Message = dict[str, str]
 
 
+class FileInfo(BaseModel):
+    """上传附件或生成产物的前端元数据；不包含磁盘路径和提取正文。"""
+
+    id: str
+    kind: str
+    name: str
+    mime_type: str
+    size: int
+    download_url: str
+    created_at: str
+
+
 class ChatRequest(BaseModel):
     session_id: str = Field(description="由调用方提供的会话 ID")
     message: str = Field(description="用户这一轮说的话")
@@ -18,6 +30,10 @@ class ChatRequest(BaseModel):
         default=None,
         max_length=32,
         description="模型供应商 deepseek / kimi / glm / qwen；不传时用服务端默认",
+    )
+    attachment_ids: list[str] = Field(
+        default_factory=list,
+        description="已上传附件的 file_id 列表，会作为上下文放进本轮消息",
     )
 
 
@@ -73,6 +89,8 @@ class AgentResponse(BaseModel):
     reply: str
     steps: list[AgentStep] = Field(default_factory=list)
     sources: list[AgentSource] = Field(default_factory=list)
+    files: list[FileInfo] = Field(default_factory=list)
+    elapsed_ms: int = 0
 
 
 class SessionOverview(BaseModel):

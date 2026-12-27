@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { Check, Copy, Sparkles } from 'lucide-vue-next'
+import FileCards from './FileCards.vue'
 
 const props = defineProps({
   message: { type: Object, required: true },
@@ -14,6 +15,13 @@ const isStreaming = computed(() => Boolean(props.message.streaming))
 const isEmptyStreaming = computed(
   () => isStreaming.value && !String(props.message.content || '').trim(),
 )
+
+function formatElapsed(ms) {
+  const value = Number(ms)
+  if (!Number.isFinite(value) || value <= 0) return ''
+  if (value < 1000) return `${Math.round(value)} ms`
+  return `${(value / 1000).toFixed(1)} s`
+}
 
 const blocks = computed(() => {
   const parts = String(props.message.content || '').split('\u0060\u0060\u0060')
@@ -56,6 +64,7 @@ async function copyCode(block, index) {
       <div class="meta">
         <span v-if="!isUser" class="name">AI 助手</span>
         <span v-if="message.time" class="time">{{ message.time }}</span>
+        <span v-if="message.elapsedMs" class="time">用时 {{ formatElapsed(message.elapsedMs) }}</span>
       </div>
 
       <div class="bubble" :class="{ streaming: isStreaming }">
@@ -78,6 +87,11 @@ async function copyCode(block, index) {
           <span v-if="isStreaming" class="caret" />
         </template>
       </div>
+      <FileCards
+        v-if="message.files?.length"
+        :files="message.files"
+        :class="{ 'is-user-files': isUser }"
+      />
     </div>
   </article>
 </template>

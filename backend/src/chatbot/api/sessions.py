@@ -45,7 +45,7 @@ def list_messages(
     ),
     repository: SessionRepository = Depends(get_repository),
 ) -> dict[str, object]:
-    messages = repository.messages(session_id, keyword)
+    messages = repository.messages_with_files(session_id, keyword)
     if messages is None:
         raise SessionNotFoundError(f"会话不存在：{session_id}")
     return {"session_id": session_id, "messages": messages}

@@ -107,6 +107,8 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 | POST | `/study/word` | 单词讲解（原有） |
 | GET | `/providers` | 模型供应商与可用状态（不含密钥） |
 | PUT / DELETE | `/providers/{id}/key` | 保存 / 清除某供应商的界面 Key（需 `X-Admin-Token`） |
+| POST | `/files` | 上传 `.txt` / `.md` / `.docx` 附件，提取文本供后续提问使用 |
+| GET | `/files/{id}/download` | 下载上传附件或 Agent 生成的文档 |
 | GET | `/health`、`/docs`、`/openapi.json` | 系统 |
 
 所有接口在 `/api` 前缀下再挂一份（`/api/agent`、`/api/sessions` …，不重复进 OpenAPI），
@@ -144,14 +146,29 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 - 未知供应商返回 400，未配置 Key 的供应商返回 503，且都不会写入历史；切换供应商后同一会话仍共享历史。
 - Agent 的搜索工具仍走 DeepSeek 搜索接口，因此使用 Agent 时还需要 `CHATBOT_API_KEY`。
 
+## 文件上传与产物生成
+
+聊天与 Agent 请求支持可选的 `attachment_ids` 字段（由上传接口返回的 file_id 组成，最多 3 个）。
+
+- 输入框左侧回形针可上传 `.txt`、`.md`、`.docx`（单个默认不超过 10MB）；服务端提取文本后以
+  `[附件：文件名]` 的形式加入对话上下文，后续追问仍然保留；
+- Agent 模式提供四个文件工具：`create_docx`、`create_pptx`、`create_pdf`、`create_xlsx`，
+  分别用 `python-docx`、`python-pptx`、`reportlab`、`openpyxl` 在服务端生成真正的 Office/PDF 文件；
+  不执行模型给出的任意代码；
+- 生成的文件在回复下方以文件卡片展示，可点击下载；文件元数据存在 SQLite `files` 表，
+  刷新会话或重启服务后仍可下载；上传接口为 `POST /api/files`，下载接口为 `GET /api/files/{id}/download`；
+- Agent 响应新增 `files` 与 `elapsed_ms` 字段；前端运行期间实时显示“正在处理… 已用 N 秒”，
+  完成后在消息下方显示最终用时；
+- 文件默认保存在 `CHATBOT_FILES_DIR`（生产环境 `/srv/chatbot/data/files`），备份脚本会一并打包。
+
 ## 测试
 
 ```powershell
 cd backend
-python -m pytest -q          # 106 条，全部离线（假模型 + 替身搜索）
+python -m pytest -q          # 115 条，全部离线（假模型 + 替身搜索 + 本地生成文档）
 ```
 
-`tests/unit` 覆盖 Agent 循环、搜索结果归一化、供应商注册表与密钥文件存储；`tests/integration` 覆盖接口、事务、会话、静态托管、多模型路由与密钥管理权限。
+`tests/unit` 覆盖 Agent 循环、搜索/供应商/密钥存储与文档生成器；`tests/integration` 覆盖接口、事务、会话、静态托管、多模型路由、密钥权限以及上传/下载/文件工具链路。
 
 ## 两个 PR
 

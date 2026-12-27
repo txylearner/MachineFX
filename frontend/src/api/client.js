@@ -63,6 +63,15 @@ export const api = {
   /** GET /api/providers -> 可选模型供应商、默认供应商与可用状态（不含任何密钥） */
   listProviders: () => request('/providers'),
 
+  /** POST /api/files：multipart 上传附件（txt / md / docx） */
+  uploadFile: async (file) => {
+    const form = new FormData()
+    form.append('file', file)
+    const response = await fetch(`${BASE}/files`, { method: 'POST', body: form })
+    if (!response.ok) throw new ApiError(await readError(response), response.status)
+    return response.json()
+  },
+
   /** PUT /api/providers/{id}/key：写入服务端；响应与页面都不会回显 Key */
   saveProviderKey: (providerId, apiKey, adminToken) =>
     request(`/providers/${encode(providerId)}/key`, {
@@ -86,25 +95,27 @@ export const api = {
     }
   },
 
-  chat: ({ sessionId, message, provider, signal } = {}) =>
+  chat: ({ sessionId, message, provider, attachmentIds, signal } = {}) =>
     request('/chat', {
       method: 'POST',
       body: JSON.stringify({
         session_id: sessionId,
         message,
         ...(provider ? { provider } : {}),
+        ...(attachmentIds?.length ? { attachment_ids: attachmentIds } : {}),
       }),
       signal,
     }),
 
   /** Agent：返回 { reply, steps, sources }；provider 选模型，signal 用于「停止」 */
-  agent: ({ sessionId, message, provider, signal } = {}) =>
+  agent: ({ sessionId, message, provider, attachmentIds, signal } = {}) =>
     request('/agent', {
       method: 'POST',
       body: JSON.stringify({
         session_id: sessionId,
         message,
         ...(provider ? { provider } : {}),
+        ...(attachmentIds?.length ? { attachment_ids: attachmentIds } : {}),
       }),
       signal,
     }),
