@@ -32,7 +32,7 @@ npm run preview
 
 | store | 内容 |
 | --- | --- |
-| `stores/chat.js` | State：会话、当前会话、消息、loading/error/sending、agentMode、steps/sources；Getter：标题、条数、筛选后的会话；Action：`loadSessions / loadMessages / newSession / removeSession / send / stop / toggleAgent` |
+| `stores/chat.js` | State：会话、当前会话、消息、loading/error/sending、agentMode、providers/provider（写 localStorage）、steps/sources；Getter：标题、条数、筛选后的会话、`modelLabel / providerOptions / composerPlaceholder`；Action：`loadProviders / setProvider / loadSessions / loadMessages / newSession / removeSession / send / stop / toggleAgent` |
 | `stores/ui.js` | 主题（深/浅，写 localStorage）与侧栏开合 |
 
 约定：**组件不直接改 state**，一律调 Action；前端状态只是缓存，刷新以后端为准。
@@ -52,12 +52,12 @@ src/
 ├── stores/ui.js            # 主题 / 侧栏
 ├── router/index.js         # 路由表
 ├── views/
-│   ├── ChatView.vue        # 侧栏 + 头部 + 消息 + Agent 开关 + 输入框 + 错误条
+│   ├── ChatView.vue        # 侧栏 + 头部 + 消息 + 模型选择 + Agent 开关 + 输入框 + 错误条
 │   ├── SessionsView.vue    # 会话卡片：打开 / 删除 / 新建 + 关于
 │   └── NotFoundView.vue    # 404
 └── components/
     ├── AppSidebar.vue      # 会话列表、搜索、新建、主题
-    ├── ChatHeader.vue      # 标题、消息数、删除确认
+    ├── ChatHeader.vue      # 标题、当前模型标签、消息数、删除确认
     ├── MessageList.vue     # 骨架屏 / 空状态 / 气泡 / Agent 过程插槽
     ├── MessageBubble.vue   # 气泡、代码块、复制、流式光标
     ├── ChatComposer.vue    # 输入区：Enter 发送、Shift+Enter 换行、生成中变「停止」
@@ -67,6 +67,7 @@ src/
 
 ## 交互要点
 
+- **模型切换**：输入区上方的 `n-select` 读取 `GET /api/providers`；未配置 Key 的供应商置灰，选择写入 localStorage。发送时把 `provider` 传给 `/chat/stream` 或 `/agent`，切换供应商不会丢当前会话历史；
 - **Agent 开关**：关闭时走 `/chat/stream`（流式），开启时走 `/agent`（整包返回）；
 - **等待提示**：Agent 运行期间先显示「正在思考…」，1.8 秒后切「正在搜索…」；
 - **过程与来源**：响应里的 `steps` / `sources` 渲染在最后一条回复下方，来源链接新窗口打开；
@@ -79,6 +80,7 @@ src/
 
 | 前端动作 | 接口 |
 | --- | --- |
+| 模型目录 | `GET /api/providers` |
 | 会话列表 | `GET /api/sessions/overview` |
 | 打开会话 | `GET /api/sessions/{id}/messages` |
 | 普通发送 | `POST /api/chat/stream` |

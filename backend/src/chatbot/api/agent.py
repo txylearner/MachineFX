@@ -24,7 +24,7 @@ def agent(
     payload: AgentRequest,
     service: AgentService = Depends(get_agent_service),
 ) -> AgentResponse:
-    result = service.run(payload.session_id, payload.message)
+    result = service.run(payload.session_id, payload.message, provider_id=payload.provider)
     return AgentResponse(
         session_id=result.session_id,
         reply=result.reply,

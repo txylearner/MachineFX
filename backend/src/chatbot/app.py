@@ -58,6 +58,7 @@ def create_app(*, frontend_dir: Path | None = None) -> FastAPI:
     # 全局状态挂在 app.state：仓库、模型客户端与搜索仓库都从这里注入
     application.state.repository = None
     application.state.model_client = None
+    application.state.model_clients = {}
     application.state.search_repository = None
 
     application.include_router(api_router)

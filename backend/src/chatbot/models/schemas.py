@@ -14,6 +14,11 @@ Message = dict[str, str]
 class ChatRequest(BaseModel):
     session_id: str = Field(description="由调用方提供的会话 ID")
     message: str = Field(description="用户这一轮说的话")
+    provider: str | None = Field(
+        default=None,
+        max_length=32,
+        description="模型供应商 deepseek / kimi / glm / qwen；不传时用服务端默认",
+    )
 
 
 class ChatResponse(BaseModel):
@@ -40,6 +45,21 @@ class AgentSource(BaseModel):
     url: str
 
 
+class ProviderInfo(BaseModel):
+    """前端模型选择项；不包含 Key、base_url 等敏感配置。"""
+
+    id: str
+    label: str
+    model: str
+    available: bool
+    is_default: bool
+
+
+class ProvidersResponse(BaseModel):
+    default_provider: str
+    providers: list[ProviderInfo]
+
+
 class AgentResponse(BaseModel):
     session_id: str
     reply: str
@@ -60,6 +80,11 @@ class SessionOverviewResponse(BaseModel):
 
 class WordRequest(BaseModel):
     word: str = Field(description="要讲解的英语单词")
+    provider: str | None = Field(
+        default=None,
+        max_length=32,
+        description="模型供应商 id；不传时用服务端默认",
+    )
 
 
 class WordResponse(BaseModel):

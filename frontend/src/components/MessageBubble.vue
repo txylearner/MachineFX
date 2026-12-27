@@ -54,7 +54,7 @@ async function copyCode(block, index) {
 
     <div class="body">
       <div class="meta">
-        <span v-if="!isUser" class="name">DeepSeek</span>
+        <span v-if="!isUser" class="name">AI 助手</span>
         <span v-if="message.time" class="time">{{ message.time }}</span>
       </div>
 

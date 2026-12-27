@@ -5,6 +5,7 @@ import { Send, Square } from 'lucide-vue-next'
 
 const props = defineProps({
   sending: { type: Boolean, default: false },
+  placeholder: { type: String, default: '给 AI 发消息…' },
 })
 const emit = defineEmits(['send', 'stop'])
 
@@ -43,7 +44,7 @@ defineExpose({
       type="textarea"
       :bordered="false"
       :autosize="{ minRows: 1, maxRows: 6 }"
-      placeholder="给 DeepSeek 发消息…"
+      :placeholder="placeholder"
     />
 
     <div class="bar">

@@ -2,11 +2,15 @@
 
 import { ApiError, BASE, readError } from './client'
 
-export async function streamChat({ sessionId, message, signal, onDelta }) {
+export async function streamChat({ sessionId, message, provider, signal, onDelta }) {
   const response = await fetch(`${BASE}/chat/stream`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ session_id: sessionId, message }),
+    body: JSON.stringify({
+      session_id: sessionId,
+      message,
+      ...(provider ? { provider } : {}),
+    }),
     signal,
   })
   if (!response.ok) throw new ApiError(await readError(response), response.status)

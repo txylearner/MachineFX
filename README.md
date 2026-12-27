@@ -5,6 +5,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy + SQLite；新增 `search_web` 工具与 `POST /agent` 最多 5 轮的循环
 - `frontend/`：Vue 3 + Vite + Vue Router + Pinia + Naive UI；`/chat/:sessionId?`、`/about` 与 404 页
+- 多模型切换：DeepSeek / Kimi / 智谱 GLM / 通义千问 通过服务端配置接入，前端模型选择器切换，默认仍为 DeepSeek
 
 后端是一个标准的 **src 布局** Python 项目：`backend/src/chatbot/` 是包，`backend/tests/` 与它平级，
 `backend/pyproject.toml` 是唯一配置源；先 `pip install -e ".[dev]"` 才能 import（不再用 `pythonpath` 兜底）。
@@ -18,7 +19,7 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
-Copy-Item .env.example .env        # 填 CHATBOT_API_KEY
+Copy-Item .env.example .env        # 至少填一个供应商的 Key（默认 DeepSeek）
 python -m uvicorn chatbot.app:app --reload --port 8000
 ```
 
@@ -56,14 +57,14 @@ python -m uvicorn chatbot.app:app --host 127.0.0.1 --port 8000
 ├── backend/                    # Python 项目根（src 布局）
 │   ├── pyproject.toml          # 元数据 / 依赖 / entry / pytest / ruff / mypy
 │   ├── src/chatbot/
-│   │   ├── api/                # Controller：chat / sessions / study / system / agent
+│   │   ├── api/                # Controller：chat / sessions / study / system / agent / providers
 │   │   ├── services/           # Service：chat_service / agent_service / agent_loop
 │   │   ├── repositories/       # Repository：session_repository / search_repository
 │   │   ├── models/schemas.py   # Pydantic 出入参
 │   │   ├── core/               # config / exceptions / prompts / clock
-│   │   ├── db/ llm/            # ORM 引擎与模型客户端（llm/tools.py 放工具 schema）
+│   │   ├── db/ llm/            # ORM 引擎与模型调用（providers.py 管供应商，tools.py 放工具 schema）
 │   │   └── app.py              # 应用装配（create_app / app）
-│   ├── tests/unit/             # Agent 循环、搜索归一化等纯逻辑
+│   ├── tests/unit/             # Agent 循环、搜索归一化、供应商注册表等纯逻辑
 │   ├── tests/integration/      # 接口链路（TestClient）
 │   └── webui/                  # 旧聊天页源码，作为 dist 缺失时的兜底
 ├── frontend/                   # Vue 3 工程
@@ -87,6 +88,7 @@ python -m uvicorn chatbot.app:app --host 127.0.0.1 --port 8000
 | GET | `/sessions`、`/sessions/overview`、`/sessions/{id}/messages?keyword=` | 会话与历史（原有） |
 | DELETE | `/sessions/{id}` | 删除会话（原有） |
 | POST | `/study/word` | 单词讲解（原有） |
+| GET | `/providers` | 模型供应商与可用状态（不含密钥） |
 | GET | `/health`、`/docs`、`/openapi.json` | 系统 |
 
 所有接口在 `/api` 前缀下再挂一份（`/api/agent`、`/api/sessions` …，不重复进 OpenAPI），
@@ -108,14 +110,27 @@ python -m uvicorn chatbot.app:app --host 127.0.0.1 --port 8000
 - 一轮成功才写历史，失败不留半轮；
 - 未知工具、坏 JSON 参数都不抛异常。
 
+## 多模型切换
+
+支持 `deepseek`、`kimi`、`glm`、`qwen` 四个供应商。请求体可以带可选的 `provider` 字段，
+不传时使用 `CHATBOT_DEFAULT_PROVIDER`（默认 `deepseek`）；旧请求无需修改。
+
+- 服务端只从环境变量读取各家 Key：DeepSeek 沿用 `CHATBOT_API_KEY`，其余为
+  `CHATBOT_KIMI_API_KEY`、`CHATBOT_GLM_API_KEY`、`CHATBOT_QWEN_API_KEY`；
+  模型名与接口地址也都能用 `.env` 覆盖，完整清单见 `backend/.env.example`。
+- 前端只传供应商 ID，`GET /providers` 只返回展示名、模型名和是否可用，不含 Key 或 base_url。
+  输入区上方的“模型”下拉框把未配置的供应商置灰，选择写入 localStorage；普通聊天、流式与 Agent 共用这次选择。
+- 未知供应商返回 400，未配置 Key 的供应商返回 503，且都不会写入历史；切换供应商后同一会话仍共享历史。
+- Agent 的搜索工具仍走 DeepSeek 搜索接口，因此使用 Agent 时还需要 `CHATBOT_API_KEY`。
+
 ## 测试
 
 ```powershell
 cd backend
-python -m pytest -q          # 71 条，全部离线（假模型 + 替身搜索）
+python -m pytest -q          # 90 条，全部离线（假模型 + 替身搜索）
 ```
 
-`tests/unit` 覆盖 Agent 循环与搜索结果归一化；`tests/integration` 覆盖接口、事务、会话与静态托管。
+`tests/unit` 覆盖 Agent 循环、搜索结果归一化与供应商注册表；`tests/integration` 覆盖接口、事务、会话、静态托管与多模型路由。
 
 ## 两个 PR
 

@@ -18,7 +18,7 @@
 | 一轮对话的用户消息与助手回复写在同一事务 | `services/chat_service.py` + `append_turn()` |
 | 历史消息按关键词查询（ORM 查询表达式） | `api/sessions.py`、`repositories/session_repository.py` |
 | 网页里能搜历史消息 | `webui/js/app.js` + `search-bar` 样式 |
-| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 51 个用例 |
+| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 90 个用例 |
 | README 说明模型与数据表的对应关系，并给出 ORM 查询对应的 SQL | 本文「数据库」一节 |
 
 ## 功能
@@ -28,6 +28,8 @@
 - `GET /sessions`、`GET /sessions/overview`、`GET /sessions/{id}/messages`、`DELETE /sessions/{id}`
 - `GET /sessions/{id}/messages?keyword=` 按关键词查历史（只查当前会话，顺序与原历史一致）
 - `POST /study/word` 学习功能：英语单词讲解
+- 多模型切换：`/chat`、`/chat/stream`、`/agent`、`/study/word` 支持可选 `provider`
+  （`deepseek / kimi / glm / qwen`，默认 DeepSeek）；`GET /providers` 返回可用状态且不含密钥
 - 会话与消息写入 SQLite，服务重启后历史仍在
 - 一问一答的提问与回复**在同一个事务里落库**：写失败时整轮回滚，不会留下半轮对话
 - 网页聊天界面：会话列表（消息数 + 最近时间）、历史消息、新建 / 切换 / 清空、
@@ -35,7 +37,7 @@
 - 中英文一键切换（`EN` / `中`），界面文案、空状态、提示与 toast 同步切换
 - 独立「背景颜色」面板：经典蓝 / 樱花粉 / 青绿色 / 樱花青绿渐变，和深浅色互不冲突
 - 侧边栏品牌、欢迎页、助手头像与 favicon 使用鲸鱼娘图标
-- 51 个离线测试
+- 90 个离线测试
 
 ## 第八次作业新增：Agent 与搜索
 
@@ -72,7 +74,7 @@
 ### 测试
 
 ```powershell
-python -m pytest -q                 # 71 条，全部离线
+python -m pytest -q                 # 90 条，全部离线
 python -m pytest tests/unit -q      # 循环与搜索归一化
 python -m pytest tests/integration -q
 ```
@@ -90,7 +92,8 @@ python -m pytest tests/integration -q
 ## 环境要求
 
 - Python 3.12+
-- DeepSeek API Key：<https://platform.deepseek.com/api_keys>
+- 至少一个模型供应商的 API Key；默认 DeepSeek（Agent 搜索也使用它），
+  另可选 Kimi、智谱 GLM、通义千问（未配置的供应商会在 `/providers` 标为不可用）
 
 ## 安装
 
@@ -101,14 +104,19 @@ python -m venv .venv
 python -m pip install -e ".[dev]"
 ~~~
 
-配置 Key（`.env` 已被 `.gitignore` 忽略，不会提交）：
+配置供应商（`.env` 已被 `.gitignore` 忽略，不会提交；每项按需填写，完整默认值见 `.env.example`）：
 
 ~~~powershell
 Copy-Item .env.example .env
 ~~~
 
 ~~~dotenv
-CHATBOT_API_KEY=sk-你的真实Key
+CHATBOT_API_KEY=sk-你的DeepSeek-Key
+CHATBOT_DEFAULT_PROVIDER=deepseek
+# 可选：Kimi / 智谱 GLM / 通义千问
+CHATBOT_KIMI_API_KEY=
+CHATBOT_GLM_API_KEY=
+CHATBOT_QWEN_API_KEY=
 ~~~
 
 ## 启动服务
@@ -146,7 +154,9 @@ python -m uvicorn chatbot.app:app --reload --port 8000
 │   │   ├── router.py             # 汇总各业务路由
 │   │   ├── chat.py               # /chat、/chat/stream
 │   │   ├── sessions.py           # /sessions 相关
+│   │   ├── agent.py               # /agent
 │   │   ├── study.py              # /study/word
+│   │   ├── providers.py          # /providers
 │   │   └── system.py             # /health
 │   ├── services/                 # 业务层：编排顺序与事务边界
 │   │   ├── chat_service.py
@@ -164,8 +174,11 @@ python -m uvicorn chatbot.app:app --reload --port 8000
 │   │   ├── config.py
 │   │   ├── prompts.py
 │   │   └── exceptions.py
-│   ├── llm/                      # DeepSeek 调用
-│   │   └── deepseek.py
+│   ├── llm/                      # 模型调用与供应商注册
+│   │   ├── chat.py               # OpenAI 兼容协议调用（统一流式/非流式）
+│   │   ├── providers.py          # 供应商注册表（只接受白名单 ID）
+│   │   ├── tools.py              # search_web 工具 schema
+│   │   └── deepseek.py           # 旧 DeepSeek 签名的兼容层
 │   ├── cli/                      # 命令行版（与 Web 共用 Service / Repository）
 │   │   └── main.py
 │   └── static/
@@ -380,6 +393,7 @@ python scripts/build_frontend.py --check
 | GET | `/sessions/{session_id}/messages` | 某会话的消息记录，可加 `?keyword=` 按关键词过滤 |
 | DELETE | `/sessions/{session_id}` | 清空该会话 |
 | POST | `/study/word` | 学习功能：单词讲解 |
+| GET | `/providers` | 模型供应商、默认供应商与可用状态（不返回 Key/base_url） |
 | GET | `/health` | 健康检查 |
 
 ### 1. 普通对话
@@ -443,9 +457,13 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `CHATBOT_API_KEY` | 无（必填） | DeepSeek API Key |
+| `CHATBOT_DEFAULT_PROVIDER` | `deepseek` | 请求未传 `provider` 时使用的供应商：`deepseek / kimi / glm / qwen` |
+| `CHATBOT_API_KEY` | 无 | DeepSeek API Key；Agent 搜索也使用它，不填则 DeepSeek 不可用 |
 | `CHATBOT_BASE_URL` | `https://api.deepseek.com` | OpenAI 兼容接口地址 |
 | `CHATBOT_MODEL` | `deepseek-chat` | 模型名，也可用 `deepseek-reasoner` |
+| `CHATBOT_KIMI_API_KEY` / `CHATBOT_KIMI_BASE_URL` / `CHATBOT_KIMI_MODEL` | 无 / `https://api.moonshot.cn/v1` / `kimi-k3.1-pro` | Kimi（未填 Key 时前端置灰、接口 503） |
+| `CHATBOT_GLM_API_KEY` / `CHATBOT_GLM_BASE_URL` / `CHATBOT_GLM_MODEL` | 无 / `https://open.bigmodel.cn/api/paas/v4` / `glm-5.4` | 智谱 GLM |
+| `CHATBOT_QWEN_API_KEY` / `CHATBOT_QWEN_BASE_URL` / `CHATBOT_QWEN_MODEL` | 无 / `https://dashscope.aliyuncs.com/compatible-mode/v1` / `qwen-plus` | 通义千问 |
 | `CHATBOT_TEMPERATURE` | `0.7` | 采样温度，范围 0–2 |
 | `CHATBOT_MAX_HISTORY` | `20` | 命令行版保留的最近轮数 |
 | `CHATBOT_DB_PATH` | `chat.db` | SQLite 数据库文件路径 |
@@ -456,7 +474,7 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 python -m pytest -q
 ~~~
 
-51 个用例全部离线：假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
+90 个用例全部离线：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
 不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。
 
 | 文件 | 覆盖内容 |
@@ -472,6 +490,8 @@ python -m pytest -q
 | `tests/test_web_ui.py` | 首页可访问、页面已内联压缩、源码路径 404、不泄露 Key、文档未被挡 |
 | `tests/test_config.py` | 配置默认值、温度越界、Key 不明文 |
 | `tests/test_llm.py` | 传给模型的参数 |
+| `tests/unit/test_providers.py` | 供应商注册表、默认值、未知/未配置错误、构造对应 base_url/Key 的客户端 |
+| `tests/integration/test_providers.py` | `/providers` 目录、四家供应商路由、默认供应商、切换后共享历史、未知 400 / 未配置 503、`/api` 别名 |
 
 ## 命令行版仍可用
 
@@ -487,6 +507,8 @@ python -m chatbot
 
 - `.env` 不要提交，提交前用 `git status` 检查
 - API 响应里只有 `session_id`、`reply`、`role`、`content`，不含 Key
+- 多模型的 Key 只从服务端 `Settings` 读取；`/providers` 只返回 `id/label/model/available/is_default`，
+  前端只能传供应商 ID，不能指定任意 `base_url` 或传入自己的 Key
 - 数据库文件（`*.db`）已被 `.gitignore` 忽略
 - 提示词、模型调用与存储逻辑全部在服务端，前端页面拿不到这些源码
 

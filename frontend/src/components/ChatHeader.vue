@@ -6,6 +6,7 @@ defineProps({
   title: { type: String, default: '对话' },
   subtitle: { type: String, default: '' },
   count: { type: Number, default: 0 },
+  modelLabel: { type: String, default: '默认模型' },
 })
 defineEmits(['menu', 'clear'])
 </script>
@@ -18,12 +19,12 @@ defineEmits(['menu', 'clear'])
 
     <div class="title-block">
       <h1>{{ title }}</h1>
-      <p>{{ subtitle || '与 DeepSeek 实时对话' }}</p>
+      <p>{{ subtitle || '与 AI 实时对话' }}</p>
     </div>
 
-    <n-tag class="model-tag" size="small" round :bordered="false">
+    <n-tag class="model-tag" size="small" round :bordered="false" :title="modelLabel">
       <Sparkles :size="12" class="tag-icon" />
-      deepseek-chat
+      {{ modelLabel }}
     </n-tag>
 
     <span v-if="count" class="count">{{ count }} 条消息</span>
@@ -85,6 +86,10 @@ defineEmits(['menu', 'clear'])
   color: var(--text-2);
   background: var(--panel-2);
   font-size: 10.5px;
+  max-width: 250px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .tag-icon {

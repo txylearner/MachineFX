@@ -22,6 +22,12 @@ class EmptyFieldError(ChatbotError):
     status_code = 400
 
 
+class UnsupportedProviderError(ChatbotError):
+    """请求了未注册的模型供应商，属于调用方的请求错误。"""
+
+    status_code = 400
+
+
 class SessionNotFoundError(ChatbotError):
     """会话不存在。"""
 

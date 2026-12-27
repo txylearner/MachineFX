@@ -60,6 +60,9 @@ export const api = {
     return request(`/sessions/${encode(sessionId)}/messages${query}`)
   },
 
+  /** GET /api/providers -> 可选模型供应商、默认供应商与可用状态（不含任何密钥） */
+  listProviders: () => request('/providers'),
+
   /** DELETE /api/sessions/{id}：不存在也当成功 */
   async deleteSession(sessionId) {
     const response = await fetch(`${BASE}/sessions/${encode(sessionId)}`, { method: 'DELETE' })
@@ -68,18 +71,26 @@ export const api = {
     }
   },
 
-  chat: (sessionId, message, signal) =>
+  chat: ({ sessionId, message, provider, signal } = {}) =>
     request('/chat', {
       method: 'POST',
-      body: JSON.stringify({ session_id: sessionId, message }),
+      body: JSON.stringify({
+        session_id: sessionId,
+        message,
+        ...(provider ? { provider } : {}),
+      }),
       signal,
     }),
 
-  /** Agent：返回 { reply, steps, sources }；signal 用于「停止」 */
-  agent: (sessionId, message, signal) =>
+  /** Agent：返回 { reply, steps, sources }；provider 选模型，signal 用于「停止」 */
+  agent: ({ sessionId, message, provider, signal } = {}) =>
     request('/agent', {
       method: 'POST',
-      body: JSON.stringify({ session_id: sessionId, message }),
+      body: JSON.stringify({
+        session_id: sessionId,
+        message,
+        ...(provider ? { provider } : {}),
+      }),
       signal,
     }),
 }

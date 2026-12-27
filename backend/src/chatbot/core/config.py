@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROVIDER_IDS: tuple[str, ...] = ("deepseek", "kimi", "glm", "qwen")
 
 
 class Settings(BaseSettings):
@@ -23,9 +25,30 @@ class Settings(BaseSettings):
         case_sensitive=False,
     )
 
+    # ---- 模型供应商 ----
+    default_provider: str = "deepseek"
+
+    # DeepSeek 沿用旧变量名（CHATBOT_API_KEY / CHATBOT_BASE_URL / CHATBOT_MODEL），
+    # 已有 .env 不需要迁移。其余供应商各自使用 CHATBOT_<NAME>_* 变量。
     model: str = "deepseek-chat"
     base_url: str = "https://api.deepseek.com"
-    api_key: SecretStr
+    api_key: SecretStr | None = None
+
+    # Kimi（Moonshot）
+    kimi_api_key: SecretStr | None = None
+    kimi_base_url: str = "https://api.moonshot.cn/v1"
+    kimi_model: str = "kimi-k3.1-pro"
+
+    # 智谱 GLM
+    glm_api_key: SecretStr | None = None
+    glm_base_url: str = "https://open.bigmodel.cn/api/paas/v4"
+    glm_model: str = "glm-5.4"
+
+    # 通义千问（阿里云百炼 DashScope 的 OpenAI 兼容模式）
+    qwen_api_key: SecretStr | None = None
+    qwen_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    qwen_model: str = "qwen-plus"
+
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     max_history: int = Field(default=20, ge=1, le=100)
     db_path: str = "chat.db"
@@ -37,10 +60,19 @@ class Settings(BaseSettings):
     search_count: int = Field(default=3, ge=1, le=5)
     agent_max_steps: int = Field(default=5, ge=1, le=10)
 
+    @field_validator("default_provider", mode="before")
+    @classmethod
+    def _normalize_default_provider(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip().lower()
+        if value not in PROVIDER_IDS:
+            raise ValueError("default_provider 必须是 " + " / ".join(PROVIDER_IDS) + " 之一")
+        return value
+
     @property
     def api_key_value(self) -> str:
-        """只在创建客户端时取出明文，绝不用于日志或响应。"""
-        return self.api_key.get_secret_value()
+        """DeepSeek Key 的明文；未配置时为空串，绝不用于日志或响应。"""
+        return self.api_key.get_secret_value() if self.api_key else ""
 
 
 @lru_cache

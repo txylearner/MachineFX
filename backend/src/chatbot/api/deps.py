@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import Depends, Request
 
 from ..core.config import get_settings
@@ -32,15 +34,24 @@ def get_model_client(request: Request):
     return request.app.state.model_client
 
 
+def get_model_clients(request: Request) -> dict[str, Any]:
+    """按供应商 ID 注入的测试客户端表；生产环境为空，由 llm 模块现建。"""
+    return getattr(request.app.state, "model_clients", None) or {}
+
+
 def get_chat_service(
     repository: SessionRepository = Depends(get_repository),
     client=Depends(get_model_client),
+    clients=Depends(get_model_clients),
 ) -> ChatService:
-    return ChatService(repository, get_settings(), client=client)
+    return ChatService(repository, get_settings(), client=client, clients=clients)
 
 
-def get_study_service(client=Depends(get_model_client)) -> StudyService:
-    return StudyService(get_settings(), client=client)
+def get_study_service(
+    client=Depends(get_model_client),
+    clients=Depends(get_model_clients),
+) -> StudyService:
+    return StudyService(get_settings(), client=client, clients=clients)
 
 
 def get_search_repository(request: Request) -> SearchRepository:
@@ -55,6 +66,9 @@ def get_search_repository(request: Request) -> SearchRepository:
 def get_agent_service(
     repository: SessionRepository = Depends(get_repository),
     client=Depends(get_model_client),
+    clients=Depends(get_model_clients),
     search: SearchRepository = Depends(get_search_repository),
 ) -> AgentService:
-    return AgentService(repository, get_settings(), client=client, search=search)
+    return AgentService(
+        repository, get_settings(), client=client, search=search, clients=clients
+    )

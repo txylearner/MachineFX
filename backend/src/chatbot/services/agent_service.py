@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -17,10 +18,10 @@ from ..core.exceptions import (
     EmptyFieldError,
     EmptyReplyError,
     ModelCallError,
-    ServiceUnavailableError,
 )
 from ..core.prompts import AGENT_SYSTEM_PROMPT
-from ..llm.deepseek import build_client
+from ..llm.chat import create_client
+from ..llm.providers import Provider, resolve_model
 from ..repositories.search_repository import DeepSeekSearchRepository, SearchRepository
 from ..repositories.session_repository import SessionRepository
 from .agent_loop import AgentRun, run_agent
@@ -41,15 +42,27 @@ class AgentService:
         settings: Settings,
         client: OpenAI | None = None,
         search: SearchRepository | None = None,
+        clients: Mapping[str, Any] | None = None,
     ) -> None:
         self._repository = repository
         self._settings = settings
         self._client = client
         self._search = search
+        self._clients = dict(clients or {})
 
-    def run(self, session_id: str, message: str) -> AgentResult:
+    def run(
+        self,
+        session_id: str,
+        message: str,
+        provider_id: str | None = None,
+    ) -> AgentResult:
         session_id, message = self._clean(session_id, message)
-        self._ensure_configured()
+        provider, client = resolve_model(
+            self._settings,
+            provider_id,
+            client=self._client,
+            clients=self._clients,
+        )
 
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": AGENT_SYSTEM_PROMPT},
@@ -58,7 +71,7 @@ class AgentService:
         ]
 
         try:
-            run = self._run_loop(messages)
+            run = self._run_loop(messages, provider=provider, client=client)
         except ChatbotError:
             raise
         except Exception as exc:  # noqa: BLE001 - 统一转 502，不泄露上游细节
@@ -76,11 +89,17 @@ class AgentService:
             sources=list(run.sources),
         )
 
-    def _run_loop(self, messages: list[dict[str, Any]]) -> AgentRun:
+    def _run_loop(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        provider: Provider,
+        client: Any | None,
+    ) -> AgentRun:
         return run_agent(
             messages,
-            client=self._client or build_client(self._settings),
-            model=self._settings.model,
+            client=client or create_client(provider, self._settings),
+            model=provider.model,
             search=self._search or self._default_search(),
             temperature=self._settings.temperature,
             max_steps=self._settings.agent_max_steps,
@@ -88,11 +107,6 @@ class AgentService:
 
     def _default_search(self) -> SearchRepository:
         return DeepSeekSearchRepository.from_settings(self._settings)
-
-    def _ensure_configured(self) -> None:
-        """Key 没配就明确告诉调用方，而不是等模型调用炸出一堆栈。"""
-        if not self._settings.api_key_value.strip():
-            raise ServiceUnavailableError("未配置模型 API Key")
 
     @staticmethod
     def _clean(session_id: str, message: str) -> tuple[str, str]:

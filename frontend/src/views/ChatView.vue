@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NSwitch } from 'naive-ui'
+import { NSelect, NSwitch } from 'naive-ui'
 
 import AppSidebar from '@/components/AppSidebar.vue'
 import ChatHeader from '@/components/ChatHeader.vue'
@@ -94,7 +94,7 @@ watch(
 )
 
 onMounted(async () => {
-  await chat.loadSessions()
+  await Promise.all([chat.loadProviders(), chat.loadSessions()])
   const id = route.params.sessionId
   if (id) {
     await chat.loadMessages(id)
@@ -139,6 +139,7 @@ onBeforeUnmount(() => {
         :title="chat.title"
         :subtitle="chat.subtitle"
         :count="chat.messageCount"
+        :model-label="chat.modelLabel"
         @menu="ui.toggleSidebar(true)"
         @clear="removeSession(chat.activeId)"
       />
@@ -161,6 +162,19 @@ onBeforeUnmount(() => {
 
       <footer class="composer-wrap">
         <div class="agent-row">
+          <div class="model-picker">
+            <span class="model-picker-label">模型</span>
+            <n-select
+              class="model-select"
+              size="small"
+              :value="chat.provider"
+              :options="chat.providerOptions"
+              :disabled="chat.sending || !chat.providers.length"
+              :consistent-menu-width="false"
+              placeholder="选择模型"
+              @update:value="chat.setProvider"
+            />
+          </div>
           <n-switch :value="chat.agentMode" size="small" @update:value="chat.toggleAgent()" />
           <span class="agent-name">Agent 模式</span>
           <span class="agent-hint">
@@ -176,6 +190,7 @@ onBeforeUnmount(() => {
         <ChatComposer
           ref="composerRef"
           :sending="chat.sending"
+          :placeholder="chat.composerPlaceholder"
           @send="handleSend"
           @stop="chat.stop"
         />
@@ -248,11 +263,28 @@ html[data-theme='light'] .error-bar {
 .agent-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 9px;
   width: min(900px, 100%);
   margin: 0 auto 8px;
   font-size: 11px;
   color: var(--text-3);
+}
+
+.model-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.model-picker-label {
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.model-select {
+  width: 220px;
 }
 
 .agent-name {
@@ -306,6 +338,12 @@ html[data-theme='light'] .error-bar {
 @media (max-width: 640px) {
   .agent-hint {
     display: none;
+  }
+  .model-picker-label {
+    display: none;
+  }
+  .model-select {
+    width: 140px;
   }
 }
 </style>

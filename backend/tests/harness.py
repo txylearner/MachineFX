@@ -10,6 +10,8 @@ from typing import Any
 
 from chatbot.repositories.search_repository import SearchResult
 
+DEFAULT_CHUNKS = ("你好", "，我是助手。")
+
 
 def tool_call(
     call_id: str = "call_1",
@@ -46,6 +48,38 @@ class FakeAgentCompletions:
         if not self.responses:
             raise AssertionError("脚本里没有更多模型响应了")
         return self.responses.pop(0)
+
+
+class FakeCompletions:
+    """模仿流式 chat.completions.create：记录参数并产出固定片段。"""
+
+    def __init__(self, chunks: tuple[str, ...] = DEFAULT_CHUNKS) -> None:
+        self.chunks = chunks
+        self.calls: list[dict[str, Any]] = []
+
+    def create(self, **kwargs: Any) -> Any:
+        self.calls.append(kwargs)
+        return iter(
+            [
+                SimpleNamespace(
+                    choices=[SimpleNamespace(delta=SimpleNamespace(content=chunk))]
+                )
+                for chunk in self.chunks
+            ]
+        )
+
+    @property
+    def last_call(self) -> dict[str, Any]:
+        assert self.calls, "模型一次都没有被调用"
+        return self.calls[-1]
+
+
+class FakeClient:
+    """模仿 OpenAI 客户端，覆盖普通/流式聊天与 Agent（脚本化替身另见 FakeAgentClient）。"""
+
+    def __init__(self, chunks: tuple[str, ...] = DEFAULT_CHUNKS) -> None:
+        self.completions = FakeCompletions(chunks)
+        self.chat = SimpleNamespace(completions=self.completions)
 
 
 class FakeAgentClient:

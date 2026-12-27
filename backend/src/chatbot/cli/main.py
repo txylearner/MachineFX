@@ -11,6 +11,7 @@ import sys
 from pydantic import ValidationError
 
 from ..core.config import get_settings
+from ..llm.providers import resolve_provider
 from ..repositories.session_repository import SQLiteSessionRepository
 from ..services.chat_service import ChatService
 
@@ -27,17 +28,7 @@ def _load_settings():
     try:
         return get_settings()
     except ValidationError as exc:
-        missing = [
-            str(error["loc"][0]).upper()
-            for error in exc.errors()
-            if error.get("type") == "missing"
-        ]
-        if missing:
-            names = "、".join("CHATBOT_" + name for name in missing)
-            print(f"缺少配置：{names}")
-            print("请把 .env.example 复制为 .env，填入 DeepSeek API Key 后重试。")
-        else:
-            print("配置不合法：" + str(exc.errors()[0].get("msg", "")))
+        print("配置不合法：" + str(exc.errors()[0].get("msg", "")))
         raise SystemExit(1)
 
 
@@ -49,8 +40,12 @@ def main() -> None:
             pass
 
     settings = _load_settings()
+    provider = resolve_provider(settings)
+    if not provider.available:
+        print(f"未配置 {provider.label} 的 API Key，请先在 .env 中填写后再试。")
+        raise SystemExit(1)
     service = ChatService(SQLiteSessionRepository(settings.db_path), settings)
-    print("DeepSeek 命令行聊天（输入 exit 退出）")
+    print(f"{provider.label} 命令行聊天（输入 exit 退出）")
 
     while True:
         try:

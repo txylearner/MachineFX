@@ -1,4 +1,4 @@
-"""聊天业务：校验输入、组装消息、调用模型、把一轮对话原子地写回。
+"""聊天业务：校验输入、组装消息、调用所选模型、把一轮对话原子地写回。
 
 路由层不碰仓库细节，也不碰模型参数；这些顺序约束都收在 Service 里，
 所以 /chat 和 /chat/stream 不会出现两份不一样的业务逻辑。
@@ -10,13 +10,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from typing import Any
 
 from openai import OpenAI
 
 from ..core.config import Settings
 from ..core.exceptions import EmptyFieldError, ModelCallError
-from ..llm.deepseek import complete_chat, stream_chat
+from ..llm.chat import complete_chat, stream_chat
+from ..llm.providers import Provider, resolve_model
 from ..repositories.session_repository import SessionRepository
 from ..models.schemas import Message
 
@@ -27,10 +29,12 @@ class ChatService:
         repository: SessionRepository,
         settings: Settings,
         client: OpenAI | None = None,
+        clients: Mapping[str, Any] | None = None,
     ) -> None:
         self._repository = repository
         self._settings = settings
         self._client = client
+        self._clients = dict(clients or {})
 
     @staticmethod
     def _clean(session_id: str, message: str) -> tuple[str, str]:
@@ -42,6 +46,15 @@ class ChatService:
             raise EmptyFieldError("message 不能为空")
         return session_id, message
 
+    def _binding(self, provider_id: str | None) -> tuple[Provider, Any | None]:
+        """解析供应商并校验 Key；未知供应商是 400，未配置 Key 是 503。"""
+        return resolve_model(
+            self._settings,
+            provider_id,
+            client=self._client,
+            clients=self._clients,
+        )
+
     def _pending_messages(self, session_id: str, message: str) -> list[Message]:
         """发给模型的消息：系统提示 + 已存历史 + 本轮提问（还没落库）。"""
         return [
@@ -49,15 +62,17 @@ class ChatService:
             {"role": "user", "content": message},
         ]
 
-    def reply(self, session_id: str, message: str) -> str:
+    def reply(self, session_id: str, message: str, provider_id: str | None = None) -> str:
         """一次性回复：模型成功返回后，提问与回复在同一事务里写入。"""
         session_id, message = self._clean(session_id, message)
+        provider, client = self._binding(provider_id)
 
         try:
             answer = complete_chat(
                 self._pending_messages(session_id, message),
-                self._settings,
-                client=self._client,
+                provider=provider,
+                settings=self._settings,
+                client=client,
             )
         except Exception as exc:  # noqa: BLE001 - 统一转成 502，不泄露上游细节
             raise ModelCallError(f"模型调用失败：{type(exc).__name__}") from exc
@@ -65,15 +80,26 @@ class ChatService:
         self._repository.append_turn(session_id, message, answer)
         return answer
 
-    def stream(self, session_id: str, message: str) -> Iterator[str]:
+    def stream(
+        self,
+        session_id: str,
+        message: str,
+        provider_id: str | None = None,
+    ) -> Iterator[str]:
         """流式回复：边产出边发送，结束时把这一轮整体写回历史。"""
         session_id, message = self._clean(session_id, message)
+        provider, client = self._binding(provider_id)
         messages = self._pending_messages(session_id, message)
 
         def generate() -> Iterator[str]:
             chunks: list[str] = []
             try:
-                for delta in stream_chat(messages, self._settings, client=self._client):
+                for delta in stream_chat(
+                    messages,
+                    provider=provider,
+                    settings=self._settings,
+                    client=client,
+                ):
                     chunks.append(delta)
                     yield delta
             finally:

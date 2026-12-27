@@ -14,6 +14,16 @@ ENV_NAMES = (
     "CHATBOT_TEMPERATURE",
     "CHATBOT_MAX_HISTORY",
     "CHATBOT_DB_PATH",
+    "CHATBOT_DEFAULT_PROVIDER",
+    "CHATBOT_KIMI_API_KEY",
+    "CHATBOT_KIMI_BASE_URL",
+    "CHATBOT_KIMI_MODEL",
+    "CHATBOT_GLM_API_KEY",
+    "CHATBOT_GLM_BASE_URL",
+    "CHATBOT_GLM_MODEL",
+    "CHATBOT_QWEN_API_KEY",
+    "CHATBOT_QWEN_BASE_URL",
+    "CHATBOT_QWEN_MODEL",
 )
 
 
@@ -46,6 +56,36 @@ def test_defaults_and_secret_masking(monkeypatch):
 def test_temperature_out_of_range_raises(monkeypatch):
     monkeypatch.setenv("CHATBOT_API_KEY", "sk-test")
     monkeypatch.setenv("CHATBOT_TEMPERATURE", "5")
+
+    with pytest.raises(ValidationError):
+        get_settings()
+
+
+def test_deepseek_key_is_optional():
+    settings = get_settings()
+
+    assert settings.api_key is None
+    assert settings.api_key_value == ""
+
+
+def test_new_provider_defaults_and_default_provider_parsing(monkeypatch):
+    monkeypatch.setenv("CHATBOT_KIMI_API_KEY", "sk-kimi")
+    monkeypatch.setenv("CHATBOT_DEFAULT_PROVIDER", "  KIMI ")
+
+    settings = get_settings()
+
+    assert settings.default_provider == "kimi"
+    assert settings.kimi_api_key.get_secret_value() == "sk-kimi"
+    assert settings.kimi_base_url == "https://api.moonshot.cn/v1"
+    assert settings.kimi_model == "kimi-k3.1-pro"
+    assert settings.glm_model == "glm-5.4"
+    assert settings.qwen_model == "qwen-plus"
+    assert "sk-kimi" not in str(settings)
+    assert "sk-kimi" not in repr(settings)
+
+
+def test_invalid_default_provider_raises(monkeypatch):
+    monkeypatch.setenv("CHATBOT_DEFAULT_PROVIDER", "openai")
 
     with pytest.raises(ValidationError):
         get_settings()

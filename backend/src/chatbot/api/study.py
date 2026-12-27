@@ -16,5 +16,5 @@ def explain_word(
     payload: WordRequest,
     service: StudyService = Depends(get_study_service),
 ) -> WordResponse:
-    explanation = service.explain(payload.word)
+    explanation = service.explain(payload.word, provider_id=payload.provider)
     return WordResponse(word=payload.word.strip(), explanation=explanation)

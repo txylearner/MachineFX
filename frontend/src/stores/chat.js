@@ -2,9 +2,9 @@
  * 会话与聊天的唯一真相入口。
  *
  * 三层边界（与 Pinia 的三层模型一致）：
- *   State   会话列表、当前会话、消息、发送中、错误、Agent 过程
- *   Getter  由 State 派生的只读值（标题、条数、筛选后的会话）
- *   Action  唯一写入口：组件不直接改 messages/sessions
+ *   State   会话列表、当前会话、消息、发送中、错误、Agent 过程、模型供应商
+ *   Getter  由 State 派生的只读值（标题、条数、筛选后的会话、模型展示名）
+ *   Action  唯一写入口：组件不直接改 messages/sessions，也不直接改模型选择
  *
  * 前端状态只是缓存，后端 SQLite 才是真相：刷新后以重新拉取为准。
  */
@@ -17,6 +17,7 @@ import { streamChat } from '@/api/stream'
 import { nowClock } from '@/utils/format'
 
 const AGENT_KEY = 'chat-agent-mode'
+const PROVIDER_KEY = 'chat-model-provider'
 
 function newId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -31,7 +32,7 @@ function describeError(error) {
   const status = error.status || 0
   if (status === 404) return '会话不存在（可能已被删除）'
   if (status === 502) return '模型服务暂时不可用，请稍后重试'
-  if (status === 503) return '服务端未配置密钥，请检查 backend/.env'
+  if (status === 503) return error.message || '该模型未配置密钥，请检查服务端配置'
   if (status >= 500) return '服务开小差了，请稍后重试'
   if (status >= 400) return error.message || '请求失败'
   return '后端未连接，检查 127.0.0.1:8000 是否已启动'
@@ -46,6 +47,8 @@ export const useChatStore = defineStore('chat', () => {
   const error = ref('')
   const online = ref(true)
   const agentMode = ref(localStorage.getItem(AGENT_KEY) === '1')
+  const providers = ref([])
+  const provider = ref(localStorage.getItem(PROVIDER_KEY) || '')
   const steps = ref([])
   const sources = ref([])
   const search = ref('')
@@ -57,10 +60,26 @@ export const useChatStore = defineStore('chat', () => {
   const activeSession = computed(
     () => sessions.value.find((item) => item.id === activeId.value) || null,
   )
+  const activeProvider = computed(
+    () => providers.value.find((item) => item.id === provider.value) || null,
+  )
+  const providerLabel = computed(() => activeProvider.value?.label || 'AI')
+  const modelLabel = computed(() => {
+    const current = activeProvider.value
+    return current ? `${current.label} · ${current.model}` : '默认模型'
+  })
+  const providerOptions = computed(() =>
+    providers.value.map((item) => ({
+      label: item.available ? `${item.label} · ${item.model}` : `${item.label} · 未配置`,
+      value: item.id,
+      disabled: !item.available,
+    })),
+  )
+  const composerPlaceholder = computed(() => `给 ${providerLabel.value} 发消息…`)
   const title = computed(() => activeSession.value?.title || '新的对话')
   const subtitle = computed(() => {
     const first = messages.value.find((item) => item.role === 'user')
-    return first ? first.content.slice(0, 40) : '与 DeepSeek 实时对话'
+    return first ? first.content.slice(0, 40) : `与 ${providerLabel.value} 实时对话`
   })
   const messageCount = computed(() => messages.value.length)
   const filteredSessions = computed(() => {
@@ -69,6 +88,35 @@ export const useChatStore = defineStore('chat', () => {
     return sessions.value.filter((item) => item.title.toLowerCase().includes(keyword))
   })
   const hasTrace = computed(() => steps.value.length > 0 || sources.value.length > 0)
+
+  /** 拉取供应商目录：未配置的供应商保留在选项中，由界面置灰。 */
+  async function loadProviders() {
+    try {
+      const data = await api.listProviders()
+      const list = data.providers || []
+      providers.value = list
+      const current = list.find((item) => item.id === provider.value)
+      const fallback = list.find((item) => item.id === data.default_provider)
+      let next = ''
+      if (current?.available) next = current.id
+      else if (fallback?.available) next = fallback.id
+      else next = list.find((item) => item.available)?.id || fallback?.id || list[0]?.id || ''
+      if (next) {
+        provider.value = next
+        localStorage.setItem(PROVIDER_KEY, next)
+      }
+    } catch {
+      // 供应商目录失败不阻塞聊天：请求不带 provider，后端会使用默认供应商
+    }
+  }
+
+  function setProvider(id) {
+    if (sending.value) return
+    const target = providers.value.find((item) => item.id === id)
+    if (!target || !target.available) return
+    provider.value = id
+    localStorage.setItem(PROVIDER_KEY, id)
+  }
 
   async function loadSessions() {
     try {
@@ -140,6 +188,7 @@ export const useChatStore = defineStore('chat', () => {
     if (!content || sending.value) return
     if (!activeId.value) newSession()
     const id = activeId.value
+    const providerId = provider.value
 
     messages.value.push({ role: 'user', content, time: nowClock() })
     const assistant = reactive({ role: 'assistant', content: '', time: '', streaming: true })
@@ -153,7 +202,12 @@ export const useChatStore = defineStore('chat', () => {
 
     try {
       if (agentMode.value) {
-        const data = await api.agent(id, content, controller.signal)
+        const data = await api.agent({
+          sessionId: id,
+          message: content,
+          provider: providerId,
+          signal: controller.signal,
+        })
         assistant.content = data.reply || ''
         steps.value = data.steps || []
         sources.value = data.sources || []
@@ -161,6 +215,7 @@ export const useChatStore = defineStore('chat', () => {
         await streamChat({
           sessionId: id,
           message: content,
+          provider: providerId,
           signal: controller.signal,
           onDelta: (_chunk, answer) => {
             assistant.content = answer
@@ -213,17 +268,26 @@ export const useChatStore = defineStore('chat', () => {
     error,
     online,
     agentMode,
+    providers,
+    provider,
     steps,
     sources,
     search,
     // getters
     activeSession,
+    activeProvider,
+    providerLabel,
+    modelLabel,
+    providerOptions,
+    composerPlaceholder,
     title,
     subtitle,
     messageCount,
     filteredSessions,
     hasTrace,
     // actions
+    loadProviders,
+    setProvider,
     loadSessions,
     loadMessages,
     newSession,
