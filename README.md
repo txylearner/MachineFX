@@ -3,10 +3,17 @@
 第八次作业：把聊天机器人升级成**能调用搜索工具的 Agent**，并为它重写一套带路由与状态管理的 Vue 前端。
 第 2～7 次的演进（CLI → FastAPI → SQLite → ORM → Vue → 提交板）保留在仓库历史里。
 
-- `backend/`：FastAPI + SQLAlchemy + SQLite；新增 `search_web` 工具与 `POST /agent` 最多 5 轮的循环
+- `backend/`：FastAPI + SQLAlchemy + SQLite；`search_web` 搜索工具、`POST /agent` 最多 5 轮的循环，以及四个 Office/PDF 文档生成工具
 - `frontend/`：Vue 3 + Vite + Vue Router + Pinia + Naive UI；`/chat/:sessionId?`、`/about` 与 404 页
 - 多模型切换：DeepSeek / Kimi / 智谱 GLM / 通义千问 通过服务端配置接入，前端模型选择器切换，默认仍为 DeepSeek；
   顶栏“API 密钥”按钮可在网页填写各家 Key（服务端保存、只写不回显、需管理员口令）
+
+## 仓库与设计文档
+
+- GitHub 仓库：<https://github.com/txylearner/MachineFX>
+- 软件设计说明书（公开脱敏版）：[docs/软件设计说明书.md](docs/软件设计说明书.md)
+
+> 说明：仓库与文档不包含真实服务器地址、域名、API Key、管理员口令或个人信息；部署用占位符与本地生成配置。
 
 后端是一个标准的 **src 布局** Python 项目：`backend/src/chatbot/` 是包，`backend/tests/` 与它平级，
 `backend/pyproject.toml` 是唯一配置源；先 `pip install -e ".[dev]"` 才能 import（不再用 `pythonpath` 兜底）。
@@ -49,16 +56,16 @@ python -m uvicorn chatbot.app:app --host 127.0.0.1 --port 8000
 打开 <http://127.0.0.1:8000> 就是新界面；`/chat/u1` 这类深链由后端回退到 `index.html`，刷新不会 404。
 还没 `npm run build` 时，8000 会自动退回旧的单文件聊天页，保证服务可用。
 
-也可以直接 `.start.ps1` 一键起后端 + 前端开发服务器。
+也可以直接 `start.ps1` 一键起后端 + 前端开发服务器。
 
 ## 部署到服务器
 
-面向香港 Ubuntu 22.04 服务器的部署文件在 [deploy/README.md](deploy/README.md)：
+面向 Ubuntu 22.04 云服务器的部署文件在 [deploy/README.md](deploy/README.md)：
 
 - `deploy/package_release.py`：本地构建前端并打包上传用的发布 tar.gz；
 - `deploy/install.sh`：安装 Python 3.12、依赖、systemd 服务与备份定时器；
 - `deploy/configure-caddy.sh`：生成 Caddy 配置，自动申请 HTTPS 证书并启用临时 Basic Auth；
-- `deploy/backup.sh`：每天备份 SQLite、运行时 Key 与生产 `.env`。
+- `deploy/backup.sh`：每天备份 SQLite、运行时 Key、上传/生成文件与生产 `.env`。
 
 本地打包示例：
 
@@ -74,13 +81,13 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 │   ├── pyproject.toml          # 元数据 / 依赖 / entry / pytest / ruff / mypy
 │   ├── src/chatbot/
 │   │   ├── api/                # Controller：chat / sessions / study / system / agent / providers
-│   │   ├── services/           # Service：chat_service / agent_service / agent_loop
-│   │   ├── repositories/       # Repository：session_repository / search_repository
+│   │   ├── services/           # Service：chat / agent / file / document_tools / artifact / study
+│   │   ├── repositories/       # Repository：session_repository / file_repository / search_repository
 │   │   ├── models/schemas.py   # Pydantic 出入参
 │   │   ├── core/               # config / exceptions / prompts / clock
-│   │   ├── db/ llm/            # ORM 引擎与模型调用（providers.py 管供应商，tools.py 放工具 schema）
+│   │   ├── db/ llm/            # ORM 引擎与模型调用（含文件元数据模型、供应商注册表与工具 schema）
 │   │   └── app.py              # 应用装配（create_app / app）
-│   ├── tests/unit/             # Agent 循环、搜索归一化、供应商注册表等纯逻辑
+│   ├── tests/unit/             # Agent 循环、搜索归一化、供应商/密钥与文档生成器等纯逻辑
 │   ├── tests/integration/      # 接口链路（TestClient）
 │   └── webui/                  # 旧聊天页源码，作为 dist 缺失时的兜底
 ├── frontend/                   # Vue 3 工程
@@ -89,9 +96,9 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 │       ├── stores/             # chat.js（会话/消息/Agent）、ui.js（主题/侧栏）
 │       ├── router/index.js     # 三个路由，视图全部懒加载
 │       ├── views/              # ChatView / SessionsView（/about）/ NotFoundView
-│       └── components/         # 侧栏、头部、消息、气泡、输入、空状态、AgentSteps
+│       └── components/         # 侧栏、头部、消息、气泡、输入、空状态、AgentSteps、FileCards、ProviderKeyModal
 ├── deploy/                     # 服务器部署脚本、systemd 单元、Caddy 模板与部署说明
-├── docs/images/                # 截图（设计说明书用）
+├── docs/                       # 脱敏版软件设计说明书与 docs/images/ 截图
 └── README.md
 ```
 
@@ -118,8 +125,8 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 
 ```text
 用户问题
-  → 模型（带 search_web 工具定义）
-  → 有 tool_calls：Repository 调 DeepSeek 搜索，结果作为 role=tool 追加
+  → 模型（带 5 个工具定义：search_web 与 4 个 create_* 文件工具）
+  → 有 tool_calls：Repository 调 DeepSeek 搜索，或由文件服务生成文档，结果作为 role=tool 追加
   → 再次请求模型
   → 没有 tool_calls：得到最终回答，写库并返回
   → 最多 5 轮；超出后追加“直接回答”指令，去掉 tools 再请求一次
@@ -128,6 +135,7 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 - 搜索失败不 500：`SearchError` 被循环捕获，以 `{"error": ...}` 交给模型，由模型降级回答；
 - 来源按 URL 去重，`summary` 截断到 500 字，`count` 夹到 1–5；
 - 一轮成功才写历史，失败不留半轮；
+- 生成的文件写入 `CHATBOT_FILES_DIR`，随 `AgentResponse.files` 返回并在回复下方展示；
 - 未知工具、坏 JSON 参数都不抛异常。
 
 ## 多模型切换
@@ -135,7 +143,7 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 支持 `deepseek`、`kimi`、`glm`、`qwen` 四个供应商。请求体可以带可选的 `provider` 字段，
 不传时使用 `CHATBOT_DEFAULT_PROVIDER`（默认 `deepseek`）；旧请求无需修改。
 
--- 服务端 Key 来源：前端弹窗保存的运行时 Key 优先，其次环境变量。DeepSeek 沿用 `CHATBOT_API_KEY`，其余为
+- 服务端 Key 来源：前端弹窗保存的运行时 Key 优先，其次环境变量。DeepSeek 沿用 `CHATBOT_API_KEY`，其余为
   `CHATBOT_KIMI_API_KEY`、`CHATBOT_GLM_API_KEY`、`CHATBOT_QWEN_API_KEY`；
   模型名与接口地址也都能用 `.env` 覆盖，完整清单见 `backend/.env.example`。
 - 前端只传供应商 ID，`GET /providers` 只返回展示名、模型名和是否可用，不含 Key 或 base_url。
