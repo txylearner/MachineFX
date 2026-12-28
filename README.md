@@ -18,6 +18,7 @@
 - P0 真实运行证据：[docs/evidence/README.md](docs/evidence/README.md)（E2E 与浏览器记录；不含 Key/服务器地址）
 - 真实交付包样本：[docs/examples/machinefx-defense-deck-delivery.zip](docs/examples/machinefx-defense-deck-delivery.zip)（10 页 PPT + 讲稿 + 检查报告 + 清单）
 - 安全与隐私复核：[docs/security-audit-2026-12-28.md](docs/security-audit-2026-12-28.md)（当前版本核对、历史元数据遗留、残余风险与加固记录）
+- 本地大模型（Ollama）部署与项目交接（**方案，尚未接入代码**）：[docs/本地大模型部署与项目交接.md](docs/本地大模型部署与项目交接.md)
 
 > 说明：当前版本（HEAD）与文档不包含真实服务器地址、域名、API Key、管理员口令或个人信息；部署用占位符与本地生成配置。Git 旧提交历史中的本机路径（已移除）与作者邮箱遗留、以及本轮安全加固见 [安全与隐私复核记录](docs/security-audit-2026-12-28.md)。
 
