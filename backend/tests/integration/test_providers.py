@@ -15,13 +15,13 @@ from tests.harness import FakeAgentClient, FakeClient, completion, message
 def provider_clients() -> dict[str, FakeClient]:
     return {
         provider_id: FakeClient((f"{provider_id}-reply",))
-        for provider_id in ("deepseek", "kimi", "glm", "qwen")
+        for provider_id in ("deepseek", "kimi", "glm", "qwen", "ollama")
     }
 
 
 @pytest.fixture
 def provider_api(monkeypatch, tmp_path, provider_clients):
-    """四家供应商都配置假 Key 与假客户端；路由与模型选择走真实代码。"""
+    """云端四家配置假 Key，本地 Ollama 免 Key；路由与模型选择走真实代码。"""
     monkeypatch.setenv("CHATBOT_KIMI_API_KEY", "sk-kimi-test")
     monkeypatch.setenv("CHATBOT_GLM_API_KEY", "sk-glm-test")
     monkeypatch.setenv("CHATBOT_QWEN_API_KEY", "sk-qwen-test")
@@ -50,14 +50,23 @@ def test_provider_catalog_lists_availability_without_secrets(provider_api) -> No
         "kimi",
         "glm",
         "qwen",
+        "ollama",
     ]
     assert all(item["available"] for item in body["providers"])
     assert [item["id"] for item in body["providers"] if item["is_default"]] == [
         "deepseek"
     ]
     assert body["providers"][1]["model"] == get_settings().kimi_model
+    ollama = body["providers"][-1]
+    assert ollama["label"] == "本地 Ollama"
+    assert ollama["model"] == "deepseek-r1:8b"
+    assert ollama["available"] is True
+    assert ollama["requires_key"] is False
+    assert ollama["key_source"] is None
     assert "sk-" not in response.text
     assert "api_key" not in response.text
+    assert "127.0.0.1" not in response.text
+    assert "ollama_base_url" not in response.text
     assert provider_api.get("/api/providers").json() == body
 
 

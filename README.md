@@ -4,10 +4,10 @@
 第 2～7 次的演进（CLI → FastAPI → SQLite → ORM → Vue → 提交板）保留在仓库历史里。
 答辩前又加上了 **P0 项目交付工作台**：一项目一问题、版本化 Skill、运行台账、确定性检查与可解压交付包。
 
-- `backend/`：FastAPI + SQLAlchemy + SQLite；`search_web` 搜索工具、`POST /agent` 最多 5 轮的循环，以及四个 Office/PDF 文档生成工具
+- `backend/`：FastAPI + SQLAlchemy + SQLite；`search_web` 搜索工具、`POST /agent` 最多 5 轮的循环，以及四个 Office/PDF 文档生成工具；支持 5 个供应商（4 家云端 + 本地 Ollama）
 - `frontend/`：Vue 3 + Vite + Vue Router + Pinia + Naive UI；`/chat/:sessionId?`、`/about`、`/projects`、`/projects/:id` 与 404 页
-- 多模型切换：DeepSeek / Kimi / 智谱 GLM / 通义千问 通过服务端配置接入，前端模型选择器切换，默认仍为 DeepSeek；
-  顶栏“API 密钥”按钮可在网页填写各家 Key（服务端保存、只写不回显、需管理员口令）
+- 多模型切换：DeepSeek / Kimi / 智谱 GLM / 通义千问 + 本地 Ollama 通过服务端配置接入，前端模型选择器切换，默认仍为 DeepSeek；
+  顶栏“API 密钥”按钮可在网页填写云端各家 Key（服务端保存、只写不回显、需管理员口令）；本地 Ollama 免 Key
 - P0 项目交付：`projects` / `runs` 新表、内置 `defense-deck@1.0.0` Skill、5 项确定性检查与 6 项未检查项、
   zip 交付包（`manifest.json`、`check-report.md`、`review-checklist.md`、交付物等）；真实 DeepSeek E2E 证据在 `docs/evidence/`
 
@@ -18,7 +18,7 @@
 - P0 真实运行证据：[docs/evidence/README.md](docs/evidence/README.md)（E2E 与浏览器记录；不含 Key/服务器地址）
 - 真实交付包样本：[docs/examples/machinefx-defense-deck-delivery.zip](docs/examples/machinefx-defense-deck-delivery.zip)（10 页 PPT + 讲稿 + 检查报告 + 清单）
 - 安全与隐私复核：[docs/security-audit-2026-12-28.md](docs/security-audit-2026-12-28.md)（当前版本核对、历史元数据遗留、残余风险与加固记录）
-- 本地大模型（Ollama）部署与项目交接（**方案，尚未接入代码**）：[docs/本地大模型部署与项目交接.md](docs/本地大模型部署与项目交接.md)
+- 本地大模型（Ollama）部署与项目交接（**代码已在本地分支实现并验证，未上线**）：[docs/本地大模型部署与项目交接.md](docs/本地大模型部署与项目交接.md)
 
 > 说明：当前版本（HEAD）与文档不包含真实服务器地址、域名、API Key、管理员口令或个人信息；部署用占位符与本地生成配置。Git 旧提交历史中的本机路径（已移除）与作者邮箱遗留、以及本轮安全加固见 [安全与隐私复核记录](docs/security-audit-2026-12-28.md)。
 
@@ -156,19 +156,43 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 
 ## 多模型切换
 
-支持 `deepseek`、`kimi`、`glm`、`qwen` 四个供应商。请求体可以带可选的 `provider` 字段，
-不传时使用 `CHATBOT_DEFAULT_PROVIDER`（默认 `deepseek`）；旧请求无需修改。
+支持 `deepseek`、`kimi`、`glm`、`qwen` 四家云端与本地 `ollama`（第 5 个可选供应商）。请求体可以带可选的 `provider` 字段，
+不传时使用 `CHATBOT_DEFAULT_PROVIDER`（默认 `deepseek`；本地 Ollama 是可选通道，不改变默认值）；旧请求无需修改。
 
 - 服务端 Key 来源：前端弹窗保存的运行时 Key 优先，其次环境变量。DeepSeek 沿用 `CHATBOT_API_KEY`，其余为
   `CHATBOT_KIMI_API_KEY`、`CHATBOT_GLM_API_KEY`、`CHATBOT_QWEN_API_KEY`；
   模型名与接口地址也都能用 `.env` 覆盖，完整清单见 `backend/.env.example`。
 - 前端只传供应商 ID，`GET /providers` 只返回展示名、模型名和是否可用，不含 Key 或 base_url。
   输入区上方的“模型”下拉框把未配置的供应商置灰，选择写入 localStorage；普通聊天、流式与 Agent 共用这次选择。
+- 本地 Ollama：默认 `CHATBOT_OLLAMA_BASE_URL=http://127.0.0.1:11434/v1`、`CHATBOT_OLLAMA_MODEL=deepseek-r1:8b`、`CHATBOT_OLLAMA_TIMEOUT=180`；
+  `/providers` 返回 `label="本地 Ollama"`、`requires_key=false`、`key_source=null`，不返回 base_url。前端“API 密钥”弹窗对本地项显示“无需 Key”，
+  保存/清除本地 Key 的接口返回 400。Ollama 未启动、模型未拉取或隧道断开时，聊天/Agent/项目运行会返回明确的 503 中文错误，可切回云端。
+- 本地 R1 的思考字段（Ollama 0.40.26 OpenAI 兼容接口为 `reasoning`，原生接口为 `thinking`；也兼容 `reasoning_content`）不会混入最终回答；正文中若出现 `<think>...</think>`，仅对本地供应商做流式过滤并保留最终答案。
+- `CHATBOT_MAX_HISTORY` 已生效：只把最近 N 轮（一轮 = 一条用户消息及其后的助手消息，默认 20 轮）历史发给模型，完整历史仍保存在 SQLite；
+  本地模型上下文有限时可调小（例如 8–10）。
 - 顶栏“API 密钥”打开配置弹窗：逐家填写 Key、保存或清除（清除后回退到环境变量），接口和页面都不回显明文。
   写入接口要求管理员口令：先在服务端 `.env` 设置 `CHATBOT_ADMIN_TOKEN`，弹窗里输入同一口令；
   未设置时密钥管理锁定。前端保存的 Key 落在 `backend/provider_keys.json`（已加入 `.gitignore`）。
 - 未知供应商返回 400，未配置 Key 的供应商返回 503，且都不会写入历史；切换供应商后同一会话仍共享历史。
 - Agent 的搜索工具仍走 DeepSeek 搜索接口，因此使用 Agent 时还需要 `CHATBOT_API_KEY`。
+- 本地 Ollama 的推理不产生模型 API 费用，但聊天/项目数据仍存在云服务器；`search_web` 仍用 DeepSeek Search API；台式机需持续开机联网。
+
+## 本地 Ollama（可选第 5 个供应商）
+
+在本机安装 Ollama 并拉取模型后，MachineFX 可以直接把本地模型作为聊天通道；四家云端继续作为回退。
+
+```powershell
+# 仅监听 127.0.0.1:11434；不要设置 OLLAMA_HOST=0.0.0.0，也不要把 11434 暴露到公网
+ollama serve
+ollama pull deepseek-r1:8b
+ollama run deepseek-r1:8b "用三句话介绍你自己"
+```
+
+- 默认配置已指向 `http://127.0.0.1:11434/v1` + `deepseek-r1:8b`；如需覆盖，在 `backend/.env` 设置 `CHATBOT_OLLAMA_BASE_URL`、`CHATBOT_OLLAMA_MODEL`、`CHATBOT_OLLAMA_TIMEOUT`。
+- 启动后端后，聊天页模型下拉与项目新建弹窗都会出现“本地 Ollama · deepseek-r1:8b”；普通聊天可流式回复，Key 弹窗显示“无需 Key”。
+- 项目 `defense-deck` 需要模型真实发起 `create_pptx` / `create_docx` 工具调用：`deepseek-r1:8b` 的 tool calling 实测结论与 `qwen3:8b` 备选模型见交接文档；**项目默认仍保持 DeepSeek**，不要把纯文本回答当成交付成功。
+- 部署到云服务器时，用反向 SSH 隧道把服务器 `127.0.0.1:11434` 转发到本机 Ollama（详见交接文档）；服务器 `.env` 保持 `CHATBOT_OLLAMA_BASE_URL=http://127.0.0.1:11434/v1`，不新增 Caddy 路由、不开放 11434。
+- **本机实测摘要**（RTX 5070 12GB / 16GB RAM、Windows 11、Ollama 0.40.26）：`deepseek-r1:8b`（Q4_K_M，5.2 GB）暖机 CLI eval 约 99–105 tokens/s；暖机流式 3–5 s（此前思考字段约 2–4 s）、冷启动 CLI 7.29 s（加载 4.22 s）；加载后显存约 9,977–10,085 / 12,227 MiB；首次拉取后的第一次非流式请求曾 76.5 s（离群）。capabilities 虽含 `tools`，但三组真实请求均**未返回 `tool_calls`**（只输出伪工具文本/代码），不能用于项目交付。**`qwen3:8b`**（ModelScope `Qwen/Qwen3-8B-GGUF:Q4_K_M` 的本地别名）真实返回 `tool_calls`：本地 `defense-deck` 单次运行 39.6 s，检查 **4 PASS / 1 WARN / 0 FAIL**（WARN 为 5 处待补充），生成 PPTX（**实际回读 9 页，模型自称 10 页**）与讲稿 DOCX，导出 zip 68,430 B。完整数据、边界与建议见 [docs/本地大模型部署与项目交接.md](docs/本地大模型部署与项目交接.md) 第 9 节、`docs/evidence/local-ollama-2026-12-28.json` 与设计说明书 9.3 节。
 
 ## 文件上传与产物生成
 
@@ -203,10 +227,10 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 
 ```powershell
 cd backend
-python -m pytest -q          # 160 条，全部离线（假模型 + 替身搜索 + 本地生成文档）
+python -m pytest -q          # 185 条，全部离线（假模型 + 替身搜索 + 本地生成文档）
 ```
 
-`tests/unit` 覆盖 Agent 循环与工具白名单、Skill 解析/校验、项目上下文预算、5 项确定性检查与交付包、搜索/供应商/密钥存储与文档生成器；`tests/integration` 覆盖接口、事务、会话、静态托管、多模型路由、密钥权限、上传/下载/文件工具链路，以及项目工作台（8 项：创建/校验/运行/失败运行/检查/导出/旧库兼容、跨项目 `run_id` 404、异常输入与 `no-store` 缓存头）。
+`tests/unit` 覆盖 Agent 循环与工具白名单、Skill 解析/校验、项目上下文预算、5 项确定性检查与交付包、搜索/供应商/密钥存储、本地模型历史裁剪/思考标签过滤/错误映射与文档生成器；`tests/integration` 覆盖接口、事务、会话、静态托管、多模型路由、密钥权限、上传/下载/文件工具链路、本地 Ollama 免 Key/流式/不可用错误，以及项目工作台（创建/校验/运行/失败运行/检查/导出/旧库兼容、跨项目 `run_id` 404、异常输入与 `no-store` 缓存头）。
 
 真实交付端到端（需要真实 DeepSeek Key 与运行中的隔离服务）与浏览器走查的脱敏证据在 [docs/evidence/](docs/evidence/README.md)：2026-12-28 用 `defense-deck@1.0.0` 生成 10 页 PPT + 逐页讲稿，5 项检查 4 PASS / 1 WARN / 0 FAIL（WARN 为 16 处“待补充”），导出 zip 71,121 B；该项目同时不写入聊天会话。样包见 [docs/examples/](docs/examples/machinefx-defense-deck-delivery.zip)。
 

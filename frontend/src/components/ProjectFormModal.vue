@@ -366,7 +366,7 @@ async function submit() {
               :disabled="busy"
               placeholder="跟随服务端默认模型"
             />
-            <p class="hint">未配置 Key 的供应商不可选；只是默认值，不会强绑定。</p>
+            <p class="hint">未配置 Key 的云端供应商不可选；本地 Ollama 无需 Key；只是默认值，不会强绑定。</p>
           </div>
         </div>
 

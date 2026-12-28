@@ -29,7 +29,7 @@ class ChatRequest(BaseModel):
     provider: str | None = Field(
         default=None,
         max_length=32,
-        description="模型供应商 deepseek / kimi / glm / qwen；不传时用服务端默认",
+        description="模型供应商 deepseek / kimi / glm / qwen / ollama；不传时用服务端默认",
     )
     attachment_ids: list[str] = Field(
         default_factory=list,
@@ -70,6 +70,7 @@ class ProviderInfo(BaseModel):
     available: bool
     is_default: bool
     key_source: str | None = None
+    requires_key: bool = True
 
 
 class ProvidersResponse(BaseModel):

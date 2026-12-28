@@ -26,14 +26,28 @@ def test_catalog_uses_config_and_keeps_fixed_order() -> None:
 
     providers = build_providers(settings)
 
-    assert list(providers) == ["deepseek", "kimi", "glm", "qwen"]
+    assert list(providers) == ["deepseek", "kimi", "glm", "qwen", "ollama"]
     assert providers["kimi"].available is True
     assert providers["glm"].available is False
     assert providers["qwen"].label == "通义千问"
+    assert providers["ollama"].available is True
+    assert providers["ollama"].requires_key is False
+    assert providers["ollama"].label == "本地 Ollama"
+    assert providers["ollama"].model == "deepseek-r1:8b"
+    assert providers["ollama"].key_source is None
     views = provider_views(settings)
-    assert [item["id"] for item in views] == ["deepseek", "kimi", "glm", "qwen"]
+    assert [item["id"] for item in views] == [
+        "deepseek",
+        "kimi",
+        "glm",
+        "qwen",
+        "ollama",
+    ]
     assert views[0]["is_default"] is True
+    assert views[-1]["requires_key"] is False
     assert "sk-deepseek" not in str(views)
+    assert "127.0.0.1" not in str(views)
+    assert "ollama_base_url" not in str(views)
     assert "api_key" not in views[0]
 
 
@@ -44,6 +58,19 @@ def test_unknown_provider_is_rejected_and_missing_key_is_503() -> None:
         resolve_provider(settings, "openai")
     with pytest.raises(ServiceUnavailableError):
         resolve_model(settings, "kimi")
+    # 本地 Ollama 免 Key：默认配置下就算没有任何 Key 也允许解析
+    provider, client = resolve_model(settings, "ollama")
+    assert provider.id == "ollama"
+    assert client is None
+
+
+def test_local_provider_missing_model_or_base_url_is_503() -> None:
+    settings = _settings(ollama_model="  ")
+
+    with pytest.raises(ServiceUnavailableError) as excinfo:
+        resolve_model(settings, "ollama")
+
+    assert "本地 Ollama 未配置模型名或服务地址" in excinfo.value.message
 
 
 def test_provider_lookup_is_case_insensitive_and_trims() -> None:
@@ -112,6 +139,50 @@ def test_runtime_override_wins_and_reports_key_source() -> None:
     assert "sk-runtime" not in str(views)
 
 
+def test_local_provider_ignores_key_overrides() -> None:
+    settings = _settings()
+
+    providers = build_providers(settings, {"ollama": "sk-should-not-stick"})
+
+    local = providers["ollama"]
+    assert local.available is True
+    assert local.api_key_value == ""
+    assert local.key_source is None
+    assert local.requires_key is False
+    views = {item["id"]: item for item in provider_views(settings, {"ollama": "sk-x"})}
+    assert views["ollama"]["key_source"] is None
+    assert views["ollama"]["requires_key"] is False
+    assert "sk-should-not-stick" not in str(views)
+
+
+def test_local_client_uses_placeholder_key_and_dedicated_timeout(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs: object) -> None:
+            captured.update(kwargs)
+
+    monkeypatch.setattr("chatbot.llm.chat.OpenAI", FakeOpenAI)
+    settings = _settings(
+        ollama_base_url="http://127.0.0.1:11434/v1",
+        ollama_model="deepseek-r1:8b",
+        ollama_timeout=150.0,
+        model_timeout=12.5,
+    )
+    provider, client = resolve_model(settings, "ollama")
+
+    created = create_client(provider, settings)
+
+    assert client is None
+    assert isinstance(created, FakeOpenAI)
+    assert captured == {
+        "api_key": "ollama",
+        "base_url": "http://127.0.0.1:11434/v1",
+        "timeout": 150.0,
+        "max_retries": 0,
+    }
+
+
 def test_kimi_has_dedicated_temperature() -> None:
     settings = _settings(api_key="sk-deepseek", kimi_api_key="sk-kimi")
 
@@ -123,3 +194,4 @@ def test_kimi_has_dedicated_temperature() -> None:
     assert providers["deepseek"].temperature == 0.7
     assert providers["glm"].temperature == 0.7
     assert providers["qwen"].temperature == 0.7
+    assert providers["ollama"].temperature == 0.7

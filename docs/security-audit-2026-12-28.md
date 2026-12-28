@@ -3,6 +3,42 @@
 > 复核对象：`feat/multi-provider` / `main`（安全加固提交 `574f154`，随后是本次文档提交）
 > 范围：全部 Git 跟踪文件、全部 108 个历史提交、11 张截图、真实交付包样本、发布包、前端构建产物、P0 新代码与部署流程。
 > 结论先行：**当前版本（HEAD）与文档未检出真实 Key、服务器地址、域名、姓名/学号等敏感值**；发现 **2 项历史/元数据遗留**（旧提交中的本机路径含姓名、全部旧提交的作者邮箱为个人邮箱）与若干已知残余风险；本轮补了 3 项低风险加固并加回归测试。历史是否重写需你决定，本次未改写。
+>
+> **增量更新（2026-12-28 晚）**：本地分支 `feat/local-ollama` 按路径 B 接入本地 Ollama 后，对新增/修改范围做了增量复核，见第 11 节；线上 `main`（交接文档记录为 `00774de`）未改动、未部署。前 10 节的结论仍是当时 `main` 的复核基线，除增量复核明确指出的变化外继续适用。
+
+---
+
+## 11. 本地 Ollama 接入的增量复核（2026-12-28 晚，feat/local-ollama，未上线）
+
+> 范围：相对 `main`（`c51bbc2`）的本地改动——`core/config.py`、`llm/providers.py`、`llm/chat.py`、`llm/history.py`、`llm/key_store.py`、`api/providers.py`、`core/exceptions.py`、`models/schemas.py`、`services/{chat,agent,study,project}_service.py`、前端 `ProviderKeyModal.vue` / `ProjectFormModal.vue`、测试、`.env.example` 与 `deploy/env.production.example`、相关文档。未改表结构、未改 Caddy/deploy 脚本、未登录服务器、未上传发布包。
+>
+> 结论：**未发现新增真实 Key、服务器地址、个人本机路径或密钥回显；本地 Ollama 免 Key 且只连 `127.0.0.1:11434`；本地 Key 保存/清除被明确拒绝；错误提示不泄露 base_url；`/api/*` 的 `Cache-Control: no-store` 与原有 P0/安全边界未退化**。残余风险见本节末尾。
+
+| 检查项 | 结论与依据 |
+| --- | --- |
+| 凭据与仓库卫生 | 未新增任何真实 Key、口令或私钥；`.env.example` / `deploy/env.production.example` 只写本地回环 URL、模型名、超时与占位值；测试只用 `sk-test` 等假值；`.env`、`chat.db`、`provider_keys.json` 仍被忽略且未提交；本地 Ollama 安装包经官方 SHA-256 `c9863bd8…` 与 Authenticode（Ollama Inc.）校验后安装到非系统盘。 |
+| 本地供应商免 Key | `Provider.requires_key=False` 时 `available` 只要求模型名/地址非空，忽略运行时或环境变量 Key 覆盖；`/providers` 返回 `requires_key`，仍不返回 Key/base_url；测试断言响应无 `sk-`、无 `127.0.0.1`/base_url。 |
+| Key 写入保护 | 本地 `ollama` 的 `PUT/DELETE /providers/ollama/key` 在管理员口令校验通过后返回 400（“本地 Ollama 无需 API Key，不能保存或清除密钥”）；`FileProviderKeyStore` 拒绝写入并在读取旧文件时忽略 `ollama` 项；未降低云端 Key 的 401/403 保护。 |
+| 网络暴露面 | 本机实测 `Get-NetTCPConnection -LocalPort 11434` 仅显示 `127.0.0.1:11434`；没有设置 `OLLAMA_HOST=0.0.0.0`，没有新增 Caddy 路由或安全组/防火墙规则；本地 Ollama 服务自身无鉴权，这是回环信任边界，部署到服务器时仅通过 SSH 反向隧道转发回环端口，禁止公网开放 11434。 |
+| 错误信息与日志 | 本地流式请求先做 `GET /v1/models` 预检，Ollama 未启动/模型未拉取时在开始流之前返回 503 中文提示；非流式/Agent 异常经 `describe_model_error()` 映射为 503 或只保留异常类名的 502，响应不包含 base_url、Key 或上游原文；应用不主动打印请求体、Key 或本地地址。 |
+| 模型输出与 XSS | 前端仍不使用 `v-html`/HTML 渲染；本地 R1 的思考内容被丢弃/过滤的只是本地供应商的思考字段（实测 Ollama 0.40.26 为 `reasoning`，原生接口为 `thinking`）与 `<think>` 块，最终回答仍以文本插值显示，不执行模型输出；云端输出路径未改。 |
+| P0 与工具边界 | 未改 `agent_loop.py`、`llm/tools.py`、`delivery_service.py` 白名单与检查逻辑；项目默认仍为 DeepSeek；本地 provider 只是可选项；模型不真实调用 `create_pptx/create_docx` 时不会产生交付物，检查会 FAIL/WARN，不会把纯文本当成功；详见 9.3 的本地工具调用实测。 |
+| 数据边界与“闭环” | 本地只替代模型推理：聊天/项目/runs/files 仍写 SQLite 与文件目录，`search_web` 仍用 DeepSeek Search API，提示与回复仍经服务器（以及服务器到台式机的 SSH 隧道）；不宣称“数据不出设备”或“零成本”。 |
+| 依赖与构建 | 后端未新增运行时 Python 依赖；前端未新增运行时 npm 依赖；本机为使浏览器/校验工具运行临时安装的 `playwright-core`、`ruff` 不在仓库依赖中；前端 `npm run build` 通过。 |
+| 测试与回归 | 离线测试由 160 增至 185 项并全部通过（6.13 s，复跑 6.1–6.4 s；含本地免 Key、Key 拒绝、Provider 列表、项目默认 provider、流式/历史截断/不可用错误/思考标签过滤）；P0/安全回归用例保持通过；前端构建 4438 modules 通过。本机真实 Ollama 实测：`deepseek-r1:8b` capabilities 含 tools 但三组请求均未返回 `tool_calls`（不能做项目交付）；`qwen3:8b` 真实返回 `tool_calls`，本地 `defense-deck` 单次运行 4 PASS / 1 WARN / 0 FAIL、导出 zip 68,430 B（实际 9 页 vs 模型自称 10 页）；详见 `docs/evidence/local-ollama-2026-12-28.json`。 |
+| 部署状态 | 仅本地分支 `feat/local-ollama`；未 push、未合并 `main`、未上传发布包、未部署线上；线上仍是交接文档记录的 `00774de`（本轮未登录服务器核对）。 |
+
+**残余风险（本地通道）**
+
+1. **隧道与线上链路未验证**：SSH 反向隧道、服务器本机 `127.0.0.1:11434`、`systemd` 下的长连接与断线恢复都未实测；上线前必须按交接文档验证并准备回滚。
+2. **回环信任与隧道权限**：Ollama 服务没有登录鉴权，任何能访问本机 11434 的进程/用户都可调用；必须保持只监听回环，隧道使用专用最小权限密钥并限制 `permitlisten`，用完撤销。
+3. **本地模型能力/稳定性**：`deepseek-r1:8b` 是蒸馏版，实测思考输出较长（暖机首正文约 2–4 s）、**不返回真实 `tool_calls`**（三组请求均为伪工具文本），不能用于 `defense-deck`；`qwen3:8b` 可真实调用工具但输出页数与模型自述不一致（实际 9 页 vs 自称 10 页），内容/验收仍需人工核对；14B/32B 不适合 12GB 显存；首轮首次加载曾出现 76.5 s 离群值，后续冷启动约 7 s、暖机 3–5 s；模型驻留占用约 7.4 GB 显存（总量 12 GB，空闲基线约 2.6 GB），切换模型/长时间不用后需要重新加载。
+4. **可用性依赖台式机**：休眠、断网、隧道断开会使本地通道不可用；系统返回 503 并保留云端回退，但不会自动切换，需要用户手动选择云端模型。
+5. **数据与成本边界**：聊天/项目数据仍存云服务器，搜索仍消耗 DeepSeek API；本地只省模型推理费用；台式机电费、宽带与持续开机的可用性成本未计入。
+6. **项目交付**：默认仍用 DeepSeek；本地 R1 实测不能完成 `defense-deck`（`/api/agent` 虽返回 200 但 `steps=[]`、`files=[]`，只是伪工具文本）；本地项目必须显式切换到已验证的 `qwen3:8b` 并预热，且需人工核对页数（本次实际 9 页）与 WARN 的 5 处“待补充”；不要在答辩现场把项目默认切到本地。
+
+> 本节为增量复核，不替代后续针对线上部署的完整复核；历史元数据遗留与既有残余风险仍以第 1–10 节为准。
+
 
 ## 1. 结论摘要
 

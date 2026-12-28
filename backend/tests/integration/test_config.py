@@ -25,6 +25,9 @@ ENV_NAMES = (
     "CHATBOT_QWEN_API_KEY",
     "CHATBOT_QWEN_BASE_URL",
     "CHATBOT_QWEN_MODEL",
+    "CHATBOT_OLLAMA_BASE_URL",
+    "CHATBOT_OLLAMA_MODEL",
+    "CHATBOT_OLLAMA_TIMEOUT",
 )
 
 
@@ -82,6 +85,9 @@ def test_new_provider_defaults_and_default_provider_parsing(monkeypatch):
     assert settings.kimi_temperature == 1.0
     assert settings.glm_model == "glm-5.4"
     assert settings.qwen_model == "qwen-plus"
+    assert settings.ollama_base_url == "http://127.0.0.1:11434/v1"
+    assert settings.ollama_model == "deepseek-r1:8b"
+    assert settings.ollama_timeout == 180.0
     assert "sk-kimi" not in str(settings)
     assert "sk-kimi" not in repr(settings)
 
@@ -97,3 +103,17 @@ def test_kimi_temperature_can_be_overridden(monkeypatch):
     monkeypatch.setenv("CHATBOT_KIMI_TEMPERATURE", "0.5")
 
     assert get_settings().kimi_temperature == 0.5
+
+
+def test_ollama_default_provider_and_settings_can_be_overridden(monkeypatch):
+    monkeypatch.setenv("CHATBOT_DEFAULT_PROVIDER", "ollama")
+    monkeypatch.setenv("CHATBOT_OLLAMA_BASE_URL", "http://127.0.0.1:19434/v1")
+    monkeypatch.setenv("CHATBOT_OLLAMA_MODEL", "qwen3:8b")
+    monkeypatch.setenv("CHATBOT_OLLAMA_TIMEOUT", "120")
+
+    settings = get_settings()
+
+    assert settings.default_provider == "ollama"
+    assert settings.ollama_base_url == "http://127.0.0.1:19434/v1"
+    assert settings.ollama_model == "qwen3:8b"
+    assert settings.ollama_timeout == 120.0

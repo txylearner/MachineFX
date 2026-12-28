@@ -1,6 +1,7 @@
 # frontend —— Vue 3 界面（Router + Pinia）
 
 第八次作业的前端：会话、聊天、Agent 过程与来源都在这一套界面里；答辩前新增了 `/projects` 项目列表与 `/projects/:id` 项目交付详情页。
+模型选择与 API 密钥弹窗同时支持 4 家云端供应商和本地 Ollama（`requires_key=false` 的项显示“无需 Key”，不显示 Key 输入框）。
 页面切换交给 Vue Router，跨组件状态交给 Pinia，接口统一走 `/api`；项目页使用组件本地状态，不新增 store。
 安全与隐私复核见仓库根目录的 `docs/security-audit-2026-12-28.md`。
 
@@ -74,17 +75,18 @@ src/
     ├── ChatComposer.vue    # 输入区：Enter 发送、Shift+Enter 换行、附件上传、生成中变「停止」
     ├── EmptyState.vue      # 空状态与示例话题
     ├── AgentSteps.vue      # steps（已搜索：关键词 + 条数）与 sources（可点击链接）
-    ├── ProviderKeyModal.vue # 顶栏 API 密钥弹窗：逐家填写/清除、管理员口令、状态标签
+    ├── ProviderKeyModal.vue # 顶栏 API 密钥弹窗：云端逐家填写/清除、本地显示“无需 Key”、管理员口令、状态标签
     ├── ProjectFormModal.vue # 新建项目：Skill 预选/验收预填、字段校验、资料上传、创建
     └── FileCards.vue       # 消息/项目资料/运行产物文件卡片：类型图标、大小、下载链接
 ```
 
 ## 交互要点
 
-- **API 密钥**：顶栏“API 密钥”按钮打开弹窗；按供应商输入 Key（密码框，不回显），保存或清除运行时 Key。
+- **API 密钥**：顶栏“API 密钥”按钮打开弹窗；云端供应商输入 Key（密码框，不回显），保存或清除运行时 Key；
+  本地 Ollama 由 `/api/providers` 返回 `requires_key=false`，弹窗显示“无需 Key”和说明、不渲染输入框，也不参与保存/清除；
   弹窗通过 `GET /api/providers` 读取 `key_source` 与 `admin_required`；未配置服务端 `CHATBOT_ADMIN_TOKEN` 时整块锁定，
   配置后需要在弹窗输入管理员口令（只存 sessionStorage，关闭标签页即失效），通过 `X-Admin-Token` 请求头提交；Key 输入框在保存成功后清空，管理员口令保留在弹窗中；
-- **模型切换**：输入区上方的 `n-select` 读取 `GET /api/providers`；未配置 Key 的供应商置灰，选择写入 localStorage。发送时把 `provider` 传给 `/chat/stream` 或 `/agent`，切换供应商不会丢当前会话历史；
+- **模型切换**：输入区上方的 `n-select` 读取 `GET /api/providers`；未配置 Key 的云端供应商置灰，本地 Ollama 免 Key 可用；选择写入 localStorage。发送时把 `provider` 传给 `/chat/stream` 或 `/agent`，切换供应商不会丢当前会话历史；本地模型不可用时后端返回 503 中文提示，错误条显示在输入区上方，可切回云端；
 - **附件上传**：输入框回形针选择 `.txt / .md / .docx`；前端限制最多 3 个并校验扩展名，10MB 由后端校验（改限制需同步前端）。先调 `POST /api/files` 上传，再在发送时带 `attachment_ids`；非中止失败时附件放回待发送区，输入文本由视图回填；用户主动停止时不回填输入；
 - **文件产物**：Agent 返回的 `files` 渲染在回复下方，点击卡片下载；上传附件在用户消息下方显示；刷新会话时由 `GET /api/sessions/{id}/messages` 返回的 `files` 恢复；
 - **耗时反馈**：发送期间显示“正在处理… X.Xs”（100ms 刷新），结束后消息元信息显示“用时 …”（＜1 s 显示 ms，否则保留一位小数秒）；Agent 用服务端 `elapsed_ms`，普通流式用客户端耗时；普通聊天的耗时只存在当前页面内存，P0 项目运行的 `elapsed_ms` 写入 `runs`；
@@ -94,7 +96,7 @@ src/
 - **错误分流**：404 提示会话不存在，502/503 提示服务异常，网络错误提示服务无法连接；错误条的“重试/重新连接”只重新拉取会话与当前历史，不自动重发上一条；首次离线且无会话时 `newSession()` 会清空 error，只剩侧栏“服务未连接”；发送中切换会话可能残留旧 trace（已知边界）；
 - **自动滚动**：新消息、Agent 过程或文件卡片出现时滚到底部；
 - **窄屏**：≤960px 侧栏变抽屉，输入区与提示条收窄；顶栏导航保持单行，≤420px 隐藏品牌文字。
-- **项目页**：`/projects` 加载 `/api/skills` 与 `/api/projects`；新建弹窗先逐个 `POST /api/files`（≤3 个、单文件 ≤10MB、`.txt/.md/.docx`），再带 `material_ids` 创建；选中 `defense-deck` 且验收为空时预填 4 条验收标准。详情页把 `skill.starters[0]` 填入“本次要求”；运行期间每 100ms 刷新计时并禁用输入/推荐提问/按钮；成功后静默刷新并滚动到新运行卡，失败时保留错误并展示已落库的失败记录。成功运行展示文件卡片、来源（仅 http/https 可点击）、5 项检查、6 项未检查项与按 `run_id` 的导出链接；失败运行不显示导出。
+- **项目页**：`/projects` 加载 `/api/skills` 与 `/api/projects`；新建弹窗先逐个 `POST /api/files`（≤3 个、单文件 ≤10MB、`.txt/.md/.docx`），再带 `material_ids` 创建；选中 `defense-deck` 且验收为空时预填 4 条验收标准。新建弹窗的“默认模型”下拉来自 `/api/providers`，会列出可用的本地 Ollama（默认仍跟随服务端 DeepSeek）；本地模型是否适合项目交付取决于其 tool calling 能力（见交接文档）。详情页把 `skill.starters[0]` 填入“本次要求”；运行期间每 100ms 刷新计时并禁用输入/推荐提问/按钮；成功后静默刷新并滚动到新运行卡，失败时保留错误并展示已落库的失败记录。成功运行展示文件卡片、来源（仅 http/https 可点击）、5 项检查、6 项未检查项与按 `run_id` 的导出链接；失败运行不显示导出。
 - **项目页边界**：不支持编辑/删除/归档、追加/移除资料、项目内连续聊天或侧栏分组；共享工作区无 owner/权限，页面与弹窗中均明确提示；运行回复按纯文本显示（不执行 HTML），模型 Markdown 标记会原样呈现；来源链接仅 http/https 可点击，导出链接指向站内固定接口。
 - **安全与缓存**：前端不使用 `v-html`/`innerHTML`/`eval`，模型输出按文本插值；后端 `/api/*` 响应统一 `Cache-Control: no-store`；详见 `docs/security-audit-2026-12-28.md`。
 

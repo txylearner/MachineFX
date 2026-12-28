@@ -206,7 +206,9 @@ class ProjectService:
         if payload.default_provider is not None and str(payload.default_provider).strip():
             candidate = str(payload.default_provider).strip().lower()
             if candidate not in PROVIDER_IDS:
-                raise ProjectValidationError("默认模型必须是 deepseek / kimi / glm / qwen 之一")
+                raise ProjectValidationError(
+                    "默认模型必须是 " + " / ".join(PROVIDER_IDS) + " 之一"
+                )
             default_provider = candidate
         material_ids: list[str] = []
         for raw_id in payload.material_ids:

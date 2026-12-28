@@ -50,10 +50,23 @@ def test_unknown_provider_empty_key_and_snapshot_are_safe(tmp_path) -> None:
 def test_unknown_entries_in_file_are_ignored(tmp_path) -> None:
     path = tmp_path / "provider_keys.json"
     path.write_text(
-        json.dumps({"kimi": "sk-kimi", "unknown": "x", "glm": 3}), encoding="utf-8"
+        json.dumps(
+            {"kimi": "sk-kimi", "unknown": "x", "glm": 3, "ollama": "sk-local"}
+        ),
+        encoding="utf-8",
     )
 
     assert FileProviderKeyStore(path).keys() == {"kimi": "sk-kimi"}
+
+
+def test_local_provider_key_is_rejected_and_ignored(tmp_path) -> None:
+    path = tmp_path / "provider_keys.json"
+    store = FileProviderKeyStore(path)
+
+    with pytest.raises(ValueError, match="本地供应商无需 API Key"):
+        store.set("ollama", "sk-should-not-store")
+    assert not path.exists()
+    assert store.keys() == {}
 
 
 def test_corrupted_file_fails_loudly(tmp_path) -> None:

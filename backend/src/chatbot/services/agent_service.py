@@ -13,16 +13,16 @@ from typing import Any
 
 from openai import OpenAI
 
-from ..core.config import Settings
+from ..core.config import LOCAL_PROVIDER_IDS, Settings
 from ..core.exceptions import (
     ChatbotError,
     EmptyFieldError,
     EmptyReplyError,
-    ModelCallError,
     ServiceUnavailableError,
 )
 from ..core.prompts import AGENT_SYSTEM_PROMPT
-from ..llm.chat import create_client
+from ..llm.chat import create_client, describe_model_error, strip_think_tags
+from ..llm.history import trim_history
 from ..llm.providers import Provider, resolve_model, resolve_provider
 from ..llm.tools import ARTIFACT_TOOLS, tool_specs_for
 from ..repositories.search_repository import DeepSeekSearchRepository, SearchRepository
@@ -95,7 +95,10 @@ class AgentService:
                 "role": "system",
                 "content": AGENT_SYSTEM_PROMPT if system_prompt is None else system_prompt,
             },
-            *self._repository.history_for_model(session_id),
+            *trim_history(
+                self._repository.history_for_model(session_id),
+                self._settings.max_history,
+            ),
             {"role": "user", "content": message + attachment_text},
         ]
 
@@ -109,9 +112,13 @@ class AgentService:
         except ChatbotError:
             raise
         except Exception as exc:  # noqa: BLE001 - 统一转 502，不泄露上游细节
-            raise ModelCallError(f"Agent 调用失败：{type(exc).__name__}") from exc
+            raise describe_model_error(
+                provider, exc, prefix="Agent 调用失败"
+            ) from exc
 
         reply = (run.reply or "").strip()
+        if provider.id in LOCAL_PROVIDER_IDS:
+            reply = strip_think_tags(reply)
         if not reply:
             raise EmptyReplyError("模型没有返回内容")
 

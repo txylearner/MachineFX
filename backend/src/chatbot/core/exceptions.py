@@ -28,6 +28,12 @@ class UnsupportedProviderError(ChatbotError):
     status_code = 400
 
 
+class ProviderKeyNotSupportedError(ChatbotError):
+    """本地供应商不需要 API Key，不能保存或清除密钥。"""
+
+    status_code = 400
+
+
 class UnauthorizedError(ChatbotError):
     """需要管理员口令，但请求没有提供或提供错误。"""
 

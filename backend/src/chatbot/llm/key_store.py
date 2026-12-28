@@ -12,7 +12,7 @@ import os
 import threading
 from pathlib import Path
 
-from ..core.config import PROVIDER_IDS
+from ..core.config import LOCAL_PROVIDER_IDS, PROVIDER_IDS
 from ..core.exceptions import StorageError
 
 
@@ -42,6 +42,7 @@ class FileProviderKeyStore:
             provider_id: value.strip()
             for provider_id, value in raw.items()
             if provider_id in PROVIDER_IDS
+            and provider_id not in LOCAL_PROVIDER_IDS
             and isinstance(value, str)
             and value.strip()
         }
@@ -54,6 +55,8 @@ class FileProviderKeyStore:
     def set(self, provider_id: str, api_key: str) -> None:
         if provider_id not in PROVIDER_IDS:
             raise ValueError(f"未知供应商：{provider_id}")
+        if provider_id in LOCAL_PROVIDER_IDS:
+            raise ValueError(f"本地供应商无需 API Key：{provider_id}")
         clean = api_key.strip()
         if not clean:
             raise ValueError("API Key 不能为空")

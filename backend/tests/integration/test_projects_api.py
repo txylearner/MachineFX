@@ -319,6 +319,28 @@ def test_failed_run_is_recorded_but_not_exportable(project_api) -> None:
     assert client.get(f"/api/projects/{project_id}/export").status_code == 404
 
 
+def test_project_default_provider_accepts_local_ollama(project_api) -> None:
+    client, fake = project_api
+    material_id = _upload(client, "项目简介.md", "MachineFX 是一个多模型 Agent 工作台。")
+    created = client.post(
+        "/api/projects",
+        json=_create_projects_payload(
+            default_provider="ollama", material_ids=[material_id]
+        ),
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["default_provider"] == "ollama"
+    project_id = created.json()["id"]
+    _script_success(fake)
+
+    response = client.post(f"/api/projects/{project_id}/run", json={"message": "开始"})
+    assert response.status_code == 200, response.text
+    run = response.json()
+    assert run["provider"] == "ollama"
+    assert run["model"] == "deepseek-r1:8b"
+    assert run["checks"]["summary"] == {"pass": 5, "warn": 0, "fail": 0}
+
+
 def test_export_without_successful_run_is_404(project_api) -> None:
     client, _ = project_api
     created = client.post("/api/projects", json=_create_projects_payload())
