@@ -36,3 +36,4 @@
 - 只验证了 DeepSeek；Kimi/GLM/Qwen 未配置，未做真实项目运行。失败运行路径（Kimi 未配置 → 503 + `failed` 运行、不可导出）由离线集成测试覆盖。
 - 未访问线上服务器；公网部署状态未纳入证据。
 - 采集脚本（`run_e2e.py` 与 `capture-p0.mjs`）为临时本地工具，未纳入仓库；接口契约可由 `/docs`、`backend/tests/integration/test_projects_api.py` 与设计说明书 5 / 6.5 / 9.3 核对。
+- 安全与隐私复核（2026-12-28）见 [`../security-audit-2026-12-28.md`](../security-audit-2026-12-28.md)：本目录证据/样例不含个人敏感信息；当前版本、Git 历史遗留、残余风险与加固记录见该文档。

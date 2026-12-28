@@ -18,7 +18,7 @@
 | 一轮对话的用户消息与助手回复写在同一事务 | `services/chat_service.py` + `append_turn()` |
 | 历史消息按关键词查询（ORM 查询表达式） | `api/sessions.py`、`repositories/session_repository.py` |
 | 网页里能搜历史消息 | `webui/js/app.js` + `search-bar` 样式 |
-| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 159 个用例（含 P0 项目/Skill/检查/交付包） |
+| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 160 个用例（含 P0 项目/Skill/检查/交付包与安全回归） |
 | README 说明模型与数据表的对应关系，并给出 ORM 查询对应的 SQL | 本文「数据库」一节 |
 
 ## 功能
@@ -39,7 +39,7 @@
 - **P0 项目交付工作台**：`projects` / `runs` 新表、内置 `defense-deck@1.0.0` 声明式 Skill、项目创建/详情/运行、5 项确定性检查、交付包 zip 导出（详见下文「P0 项目交付工作台」）
 - 旧版单文件页（`frontend/dist` 缺失时的兜底，由 `backend/webui/` 构建）保留中英文切换、
   背景颜色与鲸鱼娘图标，详见「旧版兜底页」一节
-- 159 个离线测试
+- 160 个离线测试
 
 ## 第八次作业新增：Agent 与搜索
 
@@ -76,7 +76,7 @@
 ### 测试
 
 ```powershell
-python -m pytest -q                 # 159 条，全部离线
+python -m pytest -q                 # 160 条，全部离线
 python -m pytest tests/unit -q      # 循环与搜索归一化
 python -m pytest tests/integration -q
 ```
@@ -147,6 +147,7 @@ python -m pytest tests/integration -q
 - 共享工作区：无 owner/成员/权限，任何站点访问者都能查看、运行与导出全部项目（公网依赖 Caddy Basic Auth）。
 - 检查是启发式规则，不验证事实真伪、引用支持、版权、隐私与排版；`待补充` 会触发 WARN（真实 E2E 为 16 处），不是运行失败；交付包哈希只证明包内文件未改动。
 - 5 项检查、6 项未检查项、交付包结构与项目页证据见 `docs/evidence/README.md` 与设计说明书 6.5 / 9.3。
+- `/api/*` 响应统一附加 `Cache-Control: no-store`（含项目详情、导出与文件下载）；来源 URL 在聊天页与项目页都限制为 http/https；安全与隐私复核见 `docs/security-audit-2026-12-28.md`。
 
 ## 环境要求
 
@@ -563,8 +564,8 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 python -m pytest -q
 ~~~
 
-159 个用例全部离线：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
-不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。其中 P0 新增 44 个（Skill 22、上下文 5、检查/交付包 7、工具白名单 3、项目 API 7）。
+160 个用例全部离线：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
+不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。其中 P0 新增 45 个（Skill 22、上下文 5、检查/交付包 7、工具白名单 3、项目 API 8）。
 
 ## 性能实测（可选）
 
@@ -577,7 +578,7 @@ python scripts/benchmark_performance.py --warmup
 
 输出 `GET /health`、`/chat/stream` 首字延迟与总耗时、Agent 搜索、Agent 生成 PPT 的
 中位数与范围；加 `--json 文件名` 可保存原始样本。它只测单请求，不是并发/压力测试；
-2026-12-28 的本机结果与限制见 `docs/软件设计说明书.md` 9.3 节。P0 项目真实 E2E、5 项检查与交付包证据见 `docs/evidence/README.md`。
+2026-12-28 的本机结果与限制见 `docs/软件设计说明书.md` 9.3 节。P0 项目真实 E2E、5 项检查与交付包证据见 `docs/evidence/README.md`；安全与隐私复核见 `docs/security-audit-2026-12-28.md`（当前版本干净；历史元数据遗留与残余风险如实记录）。
 
 | 文件 | 覆盖内容 |
 |---|---|
@@ -602,7 +603,7 @@ python scripts/benchmark_performance.py --warmup
 | `tests/unit/test_context_service.py` | 项目/Skill/资料注入顺序、边界句、资料预算截断与省略、长指令/Skill 截断、空资料说明 |
 | `tests/unit/test_delivery_service.py` | 5 项检查的 PASS/WARN/FAIL 组合、未检查项、交付包白名单与哈希、清单/来源/复核清单 |
 | `tests/unit/test_agent_loop_whitelist.py` | 白名单 schema 过滤、伪造未授权工具不执行、无工具白名单只调用一次 |
-| `tests/integration/test_projects_api.py` | Skill 目录与字段校验、项目创建/列表/详情/资料、运行+5 项检查+导出 zip、失败运行不可导出、无运行导出 404、旧表不改、`/projects` 页面不被 API 抢占、项目运行不写入聊天会话 |
+| `tests/integration/test_projects_api.py` | Skill 目录与字段校验、项目创建/列表/详情/资料、运行+5 项检查+导出 zip、失败运行不可导出、无运行导出 404、旧表不改、`/projects` 页面不被 API 抢占、项目运行不写入聊天会话；安全回归：跨项目 `run_id` 导出 404、异常输入 400/422、路径式 `run_id` 仅查库、`no-store` 缓存头 |
 
 ## 命令行版仍可用
 

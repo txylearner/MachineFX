@@ -156,6 +156,14 @@ journalctl -u caddy -n 50 --no-pager
 - `sudo systemctl restart chatbot` 后历史消息仍存在；
 - 从手机蜂窝网络（不是校园 Wi-Fi）访问一次，确认公网可达。
 
+P0 项目交付回归（首次部署或升级后执行）：
+
+- `curl -s http://127.0.0.1:8000/api/skills` 应返回包含 `defense-deck@1.0.0` 的 Skill 列表；注意 `/api/health` 版本仍为 1.0.0，**不能**单凭 health 判断 P0 是否上线；
+- Basic Auth 登录后打开 `https://<你的域名>/projects`，新建项目（绑定 `defense-deck`、上传 1–2 篇小资料）→ 开始运行 → 应看到 5 项确定性检查与 6 项未检查项，成功后导出 zip；
+- 刷新页面/重启服务后运行记录与导出仍可用；失败运行（例如选未配置 Key 的供应商）应显示错误但不提供导出；
+- `sudo sqlite3 /srv/chatbot/data/chat.db '.tables'` 应包含 `projects runs`，旧 `sessions/messages` 仍可读；
+- 共享工作区提示应显示；演示时不要上传真实敏感资料，也不要把 `/srv/chatbot/data` 或备份公开。
+
 ## 7. 日常运维
 
 ### 日志与服务控制
@@ -175,6 +183,8 @@ sudo systemctl reload caddy
 
 解压覆盖不会带上 `.env`、`data/`、`backups/`，这些路径独立于代码目录。
 更新完成后 `install.sh` 会重新安装依赖并重启服务。
+
+**P0 升级与之前相同**：无需新增环境变量、依赖、systemd 单元或 Caddy 配置；发布包里的 `backend/src/chatbot/skills/builtin/` 与最新 `frontend/dist` 会随解压一起更新，应用启动时自动补建 `projects/runs` 表（旧表与旧数据不动）。升级前建议先跑一次 `sudo systemctl start chatbot-backup.service`；升级后按上面“P0 项目交付回归”逐项确认。项目运行是同步请求，实测生成 10 页 PPT + 讲稿约需 10 秒，单 worker 下会占用请求，演示时避免同时发起多个项目运行。
 
 ### 备份与恢复
 
@@ -214,6 +224,8 @@ sudo systemctl restart chatbot
 - 保持 **单 Uvicorn worker**：SQLite 写入和内存中的运行时 Key 存储都不适合多 worker。
 - `provider_keys.json` 与 `.env` 含密钥，权限分别保持 600；不要提交；`provider_keys.json` 已在 `.gitignore` 中。
 - `CHATBOT_ADMIN_TOKEN` 用于网页里保存/清除 Key，和 Basic Auth 是两套凭据；都用随机值并定期更换。
+- P0 项目/运行/交付包数据位于同一个 `chat.db` 与 `files/`，同样只受 Basic Auth 保护；**共享工作区没有 owner 权限**，任何访问者都能查看、运行与导出全部项目；演示/上线时不要放真实敏感资料。
+- P0 没有新增环境变量或系统服务；`/api/*` 响应统一 `Cache-Control: no-store`；来源链接在前端限制为 http/https。完整安全与隐私复核（含历史元数据遗留与残余风险）见 `docs/security-audit-2026-12-28.md`；`release/`、备份、`.env`、`provider_keys.json` 不要上传到网盘或聊天群。
 - 服务器上不运行 `npm run dev`，也不要对外监听 5173；前端只由 FastAPI 托管构建产物。
 
 ## 常见问题

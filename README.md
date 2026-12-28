@@ -17,8 +17,9 @@
 - 软件设计说明书（公开脱敏版）：[docs/软件设计说明书.md](docs/软件设计说明书.md)
 - P0 真实运行证据：[docs/evidence/README.md](docs/evidence/README.md)（E2E 与浏览器记录；不含 Key/服务器地址）
 - 真实交付包样本：[docs/examples/machinefx-defense-deck-delivery.zip](docs/examples/machinefx-defense-deck-delivery.zip)（10 页 PPT + 讲稿 + 检查报告 + 清单）
+- 安全与隐私复核：[docs/security-audit-2026-12-28.md](docs/security-audit-2026-12-28.md)（当前版本核对、历史元数据遗留、残余风险与加固记录）
 
-> 说明：仓库与文档不包含真实服务器地址、域名、API Key、管理员口令或个人信息；部署用占位符与本地生成配置。
+> 说明：当前版本（HEAD）与文档不包含真实服务器地址、域名、API Key、管理员口令或个人信息；部署用占位符与本地生成配置。Git 旧提交历史中的本机路径（已移除）与作者邮箱遗留、以及本轮安全加固见 [安全与隐私复核记录](docs/security-audit-2026-12-28.md)。
 
 后端是一个标准的 **src 布局** Python 项目：`backend/src/chatbot/` 是包，`backend/tests/` 与它平级，
 `backend/pyproject.toml` 是唯一配置源；先 `pip install -e ".[dev]"` 才能 import（不再用 `pythonpath` 兜底）。
@@ -95,7 +96,7 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 │   │   ├── db/ llm/            # ORM 引擎与模型调用（含 workspace_models、文件元数据、供应商注册表与工具 schema）
 │   │   └── app.py              # 应用装配（create_app / app）
 │   ├── tests/unit/             # Agent 循环/白名单、Skill、上下文、检查与交付包、搜索/供应商/密钥、文档生成器
-│   ├── tests/integration/      # 接口链路（TestClient），含项目 API 7 项
+│   ├── tests/integration/      # 接口链路（TestClient），含项目 API 8 项
 │   └── webui/                  # 旧聊天页源码，作为 dist 缺失时的兜底
 ├── frontend/                   # Vue 3 工程
 │   └── src/
@@ -201,12 +202,14 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 
 ```powershell
 cd backend
-python -m pytest -q          # 159 条，全部离线（假模型 + 替身搜索 + 本地生成文档）
+python -m pytest -q          # 160 条，全部离线（假模型 + 替身搜索 + 本地生成文档）
 ```
 
-`tests/unit` 覆盖 Agent 循环与工具白名单、Skill 解析/校验、项目上下文预算、5 项确定性检查与交付包、搜索/供应商/密钥存储与文档生成器；`tests/integration` 覆盖接口、事务、会话、静态托管、多模型路由、密钥权限、上传/下载/文件工具链路，以及项目工作台（创建/校验/运行/失败运行/检查/导出/旧库兼容，7 项）。
+`tests/unit` 覆盖 Agent 循环与工具白名单、Skill 解析/校验、项目上下文预算、5 项确定性检查与交付包、搜索/供应商/密钥存储与文档生成器；`tests/integration` 覆盖接口、事务、会话、静态托管、多模型路由、密钥权限、上传/下载/文件工具链路，以及项目工作台（8 项：创建/校验/运行/失败运行/检查/导出/旧库兼容、跨项目 `run_id` 404、异常输入与 `no-store` 缓存头）。
 
 真实交付端到端（需要真实 DeepSeek Key 与运行中的隔离服务）与浏览器走查的脱敏证据在 [docs/evidence/](docs/evidence/README.md)：2026-12-28 用 `defense-deck@1.0.0` 生成 10 页 PPT + 逐页讲稿，5 项检查 4 PASS / 1 WARN / 0 FAIL（WARN 为 16 处“待补充”），导出 zip 71,121 B；该项目同时不写入聊天会话。样包见 [docs/examples/](docs/examples/machinefx-defense-deck-delivery.zip)。
+
+安全与隐私复核（2026-12-28）见 [docs/security-audit-2026-12-28.md](docs/security-audit-2026-12-28.md)：当前版本/文档无真实 Key、服务器地址或姓名学号；历史中未发现凭据或服务器地址，但 5 个早期提交的本机路径（含姓名，已移除）与旧提交作者邮箱仍在 Git 元数据中（是否重写历史待决定）；本轮加固了来源 URL 白名单与 `/api/*` `Cache-Control: no-store`，`npm audit` 公共源 0 漏洞。
 
 性能采样（需要真实 Key 与运行中的服务）：`backend\.venv\Scripts\python.exe backend\scripts\benchmark_performance.py --warmup`。
 2026-12-28 的本机单请求实测（首字 753 ms、Agent 搜索 3.00 s、3 页 PPT 2.41 s）与边界见设计说明书 9.3 节；它不是并发/压力测试。
@@ -235,4 +238,4 @@ python -m pytest -q          # 159 条，全部离线（假模型 + 替身搜索
 
 ## 仓库卫生
 
-`.gitignore` 已忽略 `node_modules/`、`dist/`、`.env`、`*.db`、`__pycache__/`、`pytest-of-*/`，以及前端保存密钥的 `provider_keys.json`。`docs/examples/` 中的交付包样本来自公开资料的真实运行，已扫描确认不含 Key、服务器地址或完整聊天记录。
+`.gitignore` 已忽略 `node_modules/`、`dist/`、`.env`、`*.db`、`__pycache__/`、`pytest-of-*/`，以及前端保存密钥的 `provider_keys.json`。`docs/examples/` 中的交付包样本来自公开资料的真实运行，已扫描确认不含 Key、服务器地址或完整聊天记录。2026-12-28 安全与隐私复核的详细结果与残余风险见 [docs/security-audit-2026-12-28.md](docs/security-audit-2026-12-28.md)。
