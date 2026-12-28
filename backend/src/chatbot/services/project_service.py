@@ -261,6 +261,7 @@ class ProjectService:
                 provider_id=provider_id,
                 system_prompt=context.system_prompt,
                 allowed_tools=list(skill.tools),
+                persist_messages=False,
             )
         except ChatbotError as exc:
             self._record_failed_run(

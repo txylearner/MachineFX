@@ -194,6 +194,12 @@ def test_run_persists_checks_and_exports_delivery_package(project_api, tmp_path:
     assert [item["status"] for item in run["checks"]["items"]] == ["PASS"] * 5
     assert any("真实性" in item for item in run["checks"]["not_checked"])
     assert run["session_id"].startswith("proj-")
+    # 项目运行只写入 runs：不建聊天会话/消息，不污染“会话”列表；
+    # 删除聊天会话也不会连带清掉 runs 里的产物文件元数据。
+    assert client.get("/api/sessions/overview").json() == {"sessions": []}
+    download = client.get(run["files"][0]["download_url"])
+    assert download.status_code == 200
+    assert download.content[:2] == b"PK"
 
     first_call = fake.completions.calls[0]
     assert [tool["function"]["name"] for tool in first_call["tools"]] == ["create_pptx", "create_docx"]

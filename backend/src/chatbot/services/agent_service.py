@@ -71,6 +71,7 @@ class AgentService:
         attachment_ids: list[str] | None = None,
         system_prompt: str | None = None,
         allowed_tools: list[str] | None = None,
+        persist_messages: bool = True,
     ) -> AgentResult:
         started = time.perf_counter()
         session_id, message = self._clean(session_id, message)
@@ -114,6 +115,21 @@ class AgentService:
         if not reply:
             raise EmptyReplyError("模型没有返回内容")
 
+        elapsed_ms = max(0, int((time.perf_counter() - started) * 1000))
+        if not persist_messages:
+            # 项目运行只写 runs 表（ProjectService）：不建聊天会话、不写消息，
+            # 避免出现在“会话”列表，也避免删除聊天会话时连带清掉产物文件元数据。
+            return AgentResult(
+                session_id=session_id,
+                reply=reply,
+                steps=list(run.steps),
+                sources=list(run.sources),
+                files=list(run.files),
+                elapsed_ms=elapsed_ms,
+                provider_id=provider.id,
+                model=provider.model,
+            )
+
         user_message_id, assistant_message_id = self._repository.append_turn(
             session_id, message, reply
         )
@@ -121,7 +137,6 @@ class AgentService:
             self._files.link(upload_ids, user_message_id)
         if run.files and self._files is not None:
             self._files.link([item["id"] for item in run.files], assistant_message_id)
-        elapsed_ms = max(0, int((time.perf_counter() - started) * 1000))
         return AgentResult(
             session_id=session_id,
             reply=reply,
