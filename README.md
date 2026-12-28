@@ -2,16 +2,21 @@
 
 第八次作业：把聊天机器人升级成**能调用搜索工具的 Agent**，并为它重写一套带路由与状态管理的 Vue 前端。
 第 2～7 次的演进（CLI → FastAPI → SQLite → ORM → Vue → 提交板）保留在仓库历史里。
+答辩前又加上了 **P0 项目交付工作台**：一项目一问题、版本化 Skill、运行台账、确定性检查与可解压交付包。
 
 - `backend/`：FastAPI + SQLAlchemy + SQLite；`search_web` 搜索工具、`POST /agent` 最多 5 轮的循环，以及四个 Office/PDF 文档生成工具
-- `frontend/`：Vue 3 + Vite + Vue Router + Pinia + Naive UI；`/chat/:sessionId?`、`/about` 与 404 页
+- `frontend/`：Vue 3 + Vite + Vue Router + Pinia + Naive UI；`/chat/:sessionId?`、`/about`、`/projects`、`/projects/:id` 与 404 页
 - 多模型切换：DeepSeek / Kimi / 智谱 GLM / 通义千问 通过服务端配置接入，前端模型选择器切换，默认仍为 DeepSeek；
   顶栏“API 密钥”按钮可在网页填写各家 Key（服务端保存、只写不回显、需管理员口令）
+- P0 项目交付：`projects` / `runs` 新表、内置 `defense-deck@1.0.0` Skill、5 项确定性检查与 6 项未检查项、
+  zip 交付包（`manifest.json`、`check-report.md`、`review-checklist.md`、交付物等）；真实 DeepSeek E2E 证据在 `docs/evidence/`
 
 ## 仓库与设计文档
 
 - GitHub 仓库：<https://github.com/txylearner/MachineFX>
 - 软件设计说明书（公开脱敏版）：[docs/软件设计说明书.md](docs/软件设计说明书.md)
+- P0 真实运行证据：[docs/evidence/README.md](docs/evidence/README.md)（E2E 与浏览器记录；不含 Key/服务器地址）
+- 真实交付包样本：[docs/examples/machinefx-defense-deck-delivery.zip](docs/examples/machinefx-defense-deck-delivery.zip)（10 页 PPT + 讲稿 + 检查报告 + 清单）
 
 > 说明：仓库与文档不包含真实服务器地址、域名、API Key、管理员口令或个人信息；部署用占位符与本地生成配置。
 
@@ -55,6 +60,7 @@ python -m uvicorn chatbot.app:app --host 127.0.0.1 --port 8000
 
 打开 <http://127.0.0.1:8000> 就是新界面；`/chat/u1` 这类深链由后端回退到 `index.html`，刷新不会 404。
 还没 `npm run build` 时，8000 会自动退回旧的单文件聊天页，保证服务可用。
+项目交付工作台在 <http://127.0.0.1:8000/projects>；项目/技能接口只在 `/api` 下（`/api/projects`、`/api/skills`），不会抢占 `/projects` 页面。
 
 也可以直接 `start.ps1` 一键起后端 + 前端开发服务器。
 
@@ -80,25 +86,27 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 ├── backend/                    # Python 项目根（src 布局）
 │   ├── pyproject.toml          # 元数据 / 依赖 / entry / pytest / ruff / mypy
 │   ├── src/chatbot/
-│   │   ├── api/                # Controller：chat / sessions / study / system / agent / providers
-│   │   ├── services/           # Service：chat / agent / file / document_tools / artifact / study
-│   │   ├── repositories/       # Repository：session_repository / file_repository / search_repository
-│   │   ├── models/schemas.py   # Pydantic 出入参
+│   │   ├── api/                # Controller：chat / sessions / study / system / agent / providers / projects / skills
+│   │   ├── services/           # Service：chat / agent / file / document_tools / artifact / study / project / skill / context / delivery
+│   │   ├── repositories/       # Repository：session_repository / file_repository / search_repository / project_repository
+│   │   ├── models/             # Pydantic 出入参：schemas.py + workspace_schemas.py
+│   │   ├── skills/builtin/     # 内置声明式 Skill：defense-deck/1.0.0/SKILL.md
 │   │   ├── core/               # config / exceptions / prompts / clock
-│   │   ├── db/ llm/            # ORM 引擎与模型调用（含文件元数据模型、供应商注册表与工具 schema）
+│   │   ├── db/ llm/            # ORM 引擎与模型调用（含 workspace_models、文件元数据、供应商注册表与工具 schema）
 │   │   └── app.py              # 应用装配（create_app / app）
-│   ├── tests/unit/             # Agent 循环、搜索归一化、供应商/密钥与文档生成器等纯逻辑
-│   ├── tests/integration/      # 接口链路（TestClient）
+│   ├── tests/unit/             # Agent 循环/白名单、Skill、上下文、检查与交付包、搜索/供应商/密钥、文档生成器
+│   ├── tests/integration/      # 接口链路（TestClient），含项目 API 7 项
 │   └── webui/                  # 旧聊天页源码，作为 dist 缺失时的兜底
 ├── frontend/                   # Vue 3 工程
 │   └── src/
-│       ├── api/                # client.js（统一 base/错误）+ stream.js
+│       ├── api/                # client.js（统一 base/错误/项目接口）+ stream.js
 │       ├── stores/             # chat.js（会话/消息/Agent）、ui.js（主题/侧栏）
-│       ├── router/index.js     # 三个路由，视图全部懒加载
-│       ├── views/              # ChatView / SessionsView（/about）/ NotFoundView
-│       └── components/         # 侧栏、头部、消息、气泡、输入、空状态、AgentSteps、FileCards、ProviderKeyModal
+│       ├── router/index.js     # 路由表（chat / about / projects / projects/:id / 404），视图全部懒加载
+│       ├── views/              # ChatView / SessionsView / ProjectsView / ProjectDetailView / NotFoundView
+│       ├── utils/              # format.js、projects.js（时间/耗时/检查汇总/安全链接）
+│       └── components/         # 侧栏、头部、消息、气泡、输入、空状态、AgentSteps、FileCards、ProviderKeyModal、ProjectFormModal
 ├── deploy/                     # 服务器部署脚本、systemd 单元、Caddy 模板与部署说明
-├── docs/                       # 脱敏版软件设计说明书与 docs/images/ 截图
+├── docs/                       # 脱敏设计说明书、images/ 截图、benchmarks/ 性能样本、evidence/ P0 证据、examples/ 交付包样本
 └── README.md
 ```
 
@@ -116,10 +124,16 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
 | PUT / DELETE | `/providers/{id}/key` | 保存 / 清除某供应商的界面 Key（需 `X-Admin-Token`） |
 | POST | `/files` | 上传 `.txt` / `.md` / `.docx` 附件，提取文本供后续提问使用 |
 | GET | `/files/{id}/download` | 下载上传附件或 Agent 生成的文档 |
+| GET | `/api/skills` | 内置 Skill 元数据列表 |
+| GET | `/api/projects` | 项目列表（含 run_count / latest_run） |
+| POST | `/api/projects` | 新建项目（契约 + Skill + 资料 ID） |
+| GET | `/api/projects/{id}` | 项目详情（契约、Skill、资料、runs） |
+| POST | `/api/projects/{id}/run` | 运行一次项目（Agent；同步返回 RunInfo + checks） |
+| GET | `/api/projects/{id}/export?run_id=` | 导出交付包 zip（默认最近成功运行） |
 | GET | `/health`、`/docs`、`/openapi.json` | 系统 |
 
-所有接口在 `/api` 前缀下再挂一份（`/api/agent`、`/api/sessions` …，不重复进 OpenAPI），
-这样开发代理和生产托管用同一个 base。
+原有接口在 `/api` 前缀下再挂一份（`/api/agent`、`/api/sessions` …，不重复进 OpenAPI），
+这样开发代理和生产托管用同一个 base；**P0 项目与技能接口只挂 `/api`**，避免 `GET /projects` 抢占 `/projects` 页面。
 
 ## Agent 怎么跑
 
@@ -169,17 +183,33 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
   完成后在消息下方显示最终用时；
 - 文件默认保存在 `CHATBOT_FILES_DIR`（生产环境 `/srv/chatbot/data/files`），备份脚本会一并打包。
 
+## 项目交付工作台（P0，答辩前新增）
+
+定位：面向课程答辩/课程任务的“一项目一问题”交付闭环——项目契约 + 声明式 Skill + runs 持久化 + 5 项确定性检查 + 交付包。
+
+- `/projects`：项目列表与新建弹窗。创建时必填名称、一句话问题、1–5 条验收标准，可选排除项/项目指令/默认模型，最多 3 篇资料（复用 `POST /api/files` 上传）。
+- `/projects/:id`：展示契约、绑定 Skill、资料与运行历史；点击“开始运行”触发一次真实 Agent（`POST /api/projects/{id}/run`），完成后保存 `runs` 并显示 5 项检查与 6 项未检查项；成功运行可“导出交付包”。
+- 内置 Skill：`backend/src/chatbot/skills/builtin/defense-deck/1.0.0/SKILL.md`（答辩 PPT 教练：8–12 页 PPT + 逐页讲稿/预判问答）；只允许 `create_pptx`、`create_docx`，工具白名单在 Agent 循环内服务端硬校验。
+- 每次项目运行使用独立 `proj-*` 标识，**不写入聊天会话/消息**；模型、Skill 版本、耗时、步骤、来源、产物与检查结果保存在 `runs`，刷新/重启后仍可查看。
+- 交付包 zip 内容：`README.md`、`manifest.json`、`check-report.md`、`sources.md`、`review-checklist.md`、`deliverables/artifact-01.*` 等；不包含 `.env`、Key、数据库、完整聊天或原始资料全文。
+- 确定性检查 5 项：交付物可读取、答辩 PPT 结构（8–12 页 + 4 组主题关键词）、占位符/待补充扫描、产物与工具预算、项目资料使用；报告同时列出 6 项未检查项。真实 E2E：DeepSeek 生成 10 页 PPT + 讲稿，检查 4 PASS / 1 WARN / 0 FAIL，WARN 为 16 处“待补充”。
+- 边界：项目不可编辑/删除/归档、不可追加资料，无项目内连续聊天/侧栏分组；仅 1 个内置 Skill、无导入；共享工作区无 owner/权限；检查不验证事实真伪。详见设计说明书 6.5 与第 10 章。
+
+真实运行证据见 [docs/evidence/README.md](docs/evidence/README.md) 与 [docs/examples/](docs/examples/machinefx-defense-deck-delivery.zip)；快速演示：`/projects` → 新建项目（绑定 `defense-deck`、上传 README/简介等小资料）→ 开始运行 → 查看检查 → 导出交付包。
+
 ## 测试
 
 ```powershell
 cd backend
-python -m pytest -q          # 115 条，全部离线（假模型 + 替身搜索 + 本地生成文档）
+python -m pytest -q          # 159 条，全部离线（假模型 + 替身搜索 + 本地生成文档）
 ```
 
-`tests/unit` 覆盖 Agent 循环、搜索/供应商/密钥存储与文档生成器；`tests/integration` 覆盖接口、事务、会话、静态托管、多模型路由、密钥权限以及上传/下载/文件工具链路。
+`tests/unit` 覆盖 Agent 循环与工具白名单、Skill 解析/校验、项目上下文预算、5 项确定性检查与交付包、搜索/供应商/密钥存储与文档生成器；`tests/integration` 覆盖接口、事务、会话、静态托管、多模型路由、密钥权限、上传/下载/文件工具链路，以及项目工作台（创建/校验/运行/失败运行/检查/导出/旧库兼容，7 项）。
+
+真实交付端到端（需要真实 DeepSeek Key 与运行中的隔离服务）与浏览器走查的脱敏证据在 [docs/evidence/](docs/evidence/README.md)：2026-12-28 用 `defense-deck@1.0.0` 生成 10 页 PPT + 逐页讲稿，5 项检查 4 PASS / 1 WARN / 0 FAIL（WARN 为 16 处“待补充”），导出 zip 71,121 B；该项目同时不写入聊天会话。样包见 [docs/examples/](docs/examples/machinefx-defense-deck-delivery.zip)。
 
 性能采样（需要真实 Key 与运行中的服务）：`backend\.venv\Scripts\python.exe backend\scripts\benchmark_performance.py --warmup`。
-2026-12-28 的本机单请求实测（首字延迟、Agent 搜索、PPT 生成）与边界见设计说明书 9.3 节；它不是并发/压力测试。
+2026-12-28 的本机单请求实测（首字 753 ms、Agent 搜索 3.00 s、3 页 PPT 2.41 s）与边界见设计说明书 9.3 节；它不是并发/压力测试。
 
 ## 两个 PR
 
@@ -187,6 +217,8 @@ python -m pytest -q          # 115 条，全部离线（假模型 + 替身搜索
 | --- | --- |
 | `feat/agent-loop` | 后端：搜索仓库、Agent 循环、`/agent`、`/api` 别名、离线测试 |
 | `feat/vue-ui` | 前端：Router + Pinia + 三个视图 + Agent UI；后端托管 `frontend/dist` 与深链回退 |
+
+答辩前的 P0 直接提交在 `feat/multi-provider` 并推送到 `main`：性能采样 `d3f8983`、项目工作台 `c7c0eb0`、项目运行不写聊天会话的修复 `9cba372`；本 README、说明书、截图与证据随后续文档提交加入。
 
 ## 几个有意的取舍
 
@@ -196,7 +228,11 @@ python -m pytest -q          # 115 条，全部离线（假模型 + 替身搜索
   这里以作业验收为准，只保留“全局异常处理器统一收敛”的做法。
 - **保持 JavaScript**：作业与既有工程都是 JS，不引入 TypeScript 迁移成本。
 - **`backend/` 作为 Python 项目根**：等价于书里的 `myproject/`，包在 `backend/src/chatbot/`，符合 src 布局。
+- **项目 API 只挂 `/api`**：`/projects` 同时是前端页面路径；若把项目 API 镜像到根路径，刷新项目页会先命中 API 返回 JSON，和 `/about` 的取舍同源。
+- **项目运行不写聊天会话**：每次运行只写 `runs`，不创建 `sessions/messages`；这样不会污染“会话”列表，删除聊天会话也不会连带删掉交付物元数据。代价是项目运行不能从聊天页继续追问（P0 本来也不做项目内连续聊天）。
+- **检查只做确定性规则**：5 项检查不调用模型、不评价内容好坏，同时固定列出 6 项未检查项；WARN（如“待补充”）如实展示，不包装成“AI 质检通过”。交付包 hash 只证明文件未被改动。
+- **项目 A Lite 的边界**：不可编辑/删除/归档、不可追加资料、无项目内连续聊天与侧栏分组、仅 1 个内置 Skill；优先保证在答辩前把“创建 → 运行 → 检查 → 导出”闭环做可靠。
 
 ## 仓库卫生
 
-`.gitignore` 已忽略 `node_modules/`、`dist/`、`.env`、`*.db`、`__pycache__/`，以及前端保存密钥的 `provider_keys.json`。
+`.gitignore` 已忽略 `node_modules/`、`dist/`、`.env`、`*.db`、`__pycache__/`、`pytest-of-*/`，以及前端保存密钥的 `provider_keys.json`。`docs/examples/` 中的交付包样本来自公开资料的真实运行，已扫描确认不含 Key、服务器地址或完整聊天记录。

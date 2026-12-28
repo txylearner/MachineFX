@@ -1,7 +1,7 @@
-# frontend —— Vue 3 聊天界面（Router + Pinia）
+# frontend —— Vue 3 界面（Router + Pinia）
 
-第八次作业的前端：会话、聊天、Agent 过程与来源都在这一套界面里。
-页面切换交给 Vue Router，跨组件状态交给 Pinia，接口统一走 `/api`。
+第八次作业的前端：会话、聊天、Agent 过程与来源都在这一套界面里；答辩前新增了 `/projects` 项目列表与 `/projects/:id` 项目交付详情页。
+页面切换交给 Vue Router，跨组件状态交给 Pinia，接口统一走 `/api`；项目页使用组件本地状态，不新增 store。
 
 ## 命令
 
@@ -24,9 +24,11 @@ npm run preview
 | `/` | — | 重定向到 `/chat` |
 | `/chat/:sessionId?` | `ChatView` | 不带参数时自动跳到最近会话或新建草稿；刷新深链不 404 |
 | `/about` | `SessionsView` | 会话管理 + 关于（作业允许 `/sessions` 或 `/about`，见根 README 的取舍说明） |
+| `/projects` | `ProjectsView` | 项目列表：新建弹窗、空/加载/错误态、共享工作区说明 |
+| `/projects/:id` | `ProjectDetailView` | 项目详情：契约、Skill、资料、运行、运行历史、检查与交付包导出；未知 id 显示 404 态 |
 | `/:pathMatch(.*)*` | `NotFoundView` | 404 页 |
 
-视图全部用 `() => import(...)` 懒加载，构建时会按路由拆 chunk。
+视图全部用 `() => import(...)` 懒加载，构建时会按路由拆 chunk；`ProjectsView`、`ProjectDetailView` 各有独立 chunk。项目 API 只在 `/api` 下，`/projects` 刷新由后端 SPA fallback 返回页面。
 
 ## 状态（Pinia）
 
@@ -37,6 +39,8 @@ npm run preview
 
 约定：**组件不直接改业务 state**，一律调 Action；例外是侧栏搜索词 `search` 通过 `v-model` 直接写入。前端状态只是缓存，刷新以后端为准。
 切换会话时用「序号牌」丢弃迟到的旧响应，避免 A 会话的结果盖到 B 会话上。
+
+**项目页不新增 Pinia store**：`ProjectsView`（列表/弹窗开关）、`ProjectDetailView`（详情/运行表单/运行中计时/错误）、`ProjectFormModal`（表单字段、资料选择、技能/模型选项）各自用 `ref`/`computed` 保存本地状态，经 `api` 调后端；不读写聊天 store，也不展示/修改聊天消息。
 
 ## 目录
 
@@ -51,9 +55,14 @@ src/
 ├── stores/chat.js          # 会话 / 消息 / Agent 过程 / 待发送附件
 ├── stores/ui.js            # 主题 / 侧栏
 ├── router/index.js         # 路由表
+├── utils/
+│   ├── format.js           # 相对时间等既有格式化
+│   └── projects.js         # 项目页：时间/耗时/字节、Skill 预填验收、工具名、check 汇总、安全 http(s) 链接
 ├── views/
 │   ├── ChatView.vue        # 侧栏 + 头部 + 消息 + 模型选择 + 附件上传 + 实时耗时 + Agent 开关 + 输入框 + 错误条
 │   ├── SessionsView.vue    # 会话卡片：打开 / 删除 / 新建 + 关于
+│   ├── ProjectsView.vue    # 项目列表：加载/空/错误态、新建弹窗、共享工作区说明
+│   ├── ProjectDetailView.vue # 项目详情：契约、Skill/资料侧栏、运行表单+计时、运行历史、检查、导出、404
 │   └── NotFoundView.vue    # 404
 └── components/
     ├── AppSidebar.vue      # 会话列表、搜索、新建、主题
@@ -64,7 +73,8 @@ src/
     ├── EmptyState.vue      # 空状态与示例话题
     ├── AgentSteps.vue      # steps（已搜索：关键词 + 条数）与 sources（可点击链接）
     ├── ProviderKeyModal.vue # 顶栏 API 密钥弹窗：逐家填写/清除、管理员口令、状态标签
-    └── FileCards.vue       # 消息下方文件卡片：类型图标、大小、下载链接
+    ├── ProjectFormModal.vue # 新建项目：Skill 预选/验收预填、字段校验、资料上传、创建
+    └── FileCards.vue       # 消息/项目资料/运行产物文件卡片：类型图标、大小、下载链接
 ```
 
 ## 交互要点
@@ -75,13 +85,15 @@ src/
 - **模型切换**：输入区上方的 `n-select` 读取 `GET /api/providers`；未配置 Key 的供应商置灰，选择写入 localStorage。发送时把 `provider` 传给 `/chat/stream` 或 `/agent`，切换供应商不会丢当前会话历史；
 - **附件上传**：输入框回形针选择 `.txt / .md / .docx`；前端限制最多 3 个并校验扩展名，10MB 由后端校验（改限制需同步前端）。先调 `POST /api/files` 上传，再在发送时带 `attachment_ids`；非中止失败时附件放回待发送区，输入文本由视图回填；用户主动停止时不回填输入；
 - **文件产物**：Agent 返回的 `files` 渲染在回复下方，点击卡片下载；上传附件在用户消息下方显示；刷新会话时由 `GET /api/sessions/{id}/messages` 返回的 `files` 恢复；
-- **耗时反馈**：发送期间显示“正在处理… X.Xs”（100ms 刷新），结束后消息元信息显示“用时 …”（＜1 s 显示 ms，否则保留一位小数秒）；Agent 用服务端 `elapsed_ms`，普通流式用客户端耗时，均不持久化；
+- **耗时反馈**：发送期间显示“正在处理… X.Xs”（100ms 刷新），结束后消息元信息显示“用时 …”（＜1 s 显示 ms，否则保留一位小数秒）；Agent 用服务端 `elapsed_ms`，普通流式用客户端耗时；普通聊天的耗时只存在当前页面内存，P0 项目运行的 `elapsed_ms` 写入 `runs`；
 - **Agent 开关**：关闭时走 `/chat/stream`（流式），开启时走 `/agent`（整包返回，可调用搜索与文件工具）；
 - **过程与来源**：响应里的 `steps` / `sources` 渲染在最后一条回复下方，来源链接新窗口打开；
 - **停止**：两种模式都用 `AbortController` 中止浏览器等待，已生成的内容保留；Agent 服务端同步调用不会被真正取消，可能继续落库；用户主动停止不追加“回复可能不完整”，仅非中止的连接错误且已有内容时才追加；
 - **错误分流**：404 提示会话不存在，502/503 提示服务异常，网络错误提示服务无法连接；错误条的“重试/重新连接”只重新拉取会话与当前历史，不自动重发上一条；首次离线且无会话时 `newSession()` 会清空 error，只剩侧栏“服务未连接”；发送中切换会话可能残留旧 trace（已知边界）；
 - **自动滚动**：新消息、Agent 过程或文件卡片出现时滚到底部；
-- **窄屏**：≤960px 侧栏变抽屉，输入区与提示条收窄。
+- **窄屏**：≤960px 侧栏变抽屉，输入区与提示条收窄；顶栏导航保持单行，≤420px 隐藏品牌文字。
+- **项目页**：`/projects` 加载 `/api/skills` 与 `/api/projects`；新建弹窗先逐个 `POST /api/files`（≤3 个、单文件 ≤10MB、`.txt/.md/.docx`），再带 `material_ids` 创建；选中 `defense-deck` 且验收为空时预填 4 条验收标准。详情页把 `skill.starters[0]` 填入“本次要求”；运行期间每 100ms 刷新计时并禁用输入/推荐提问/按钮；成功后静默刷新并滚动到新运行卡，失败时保留错误并展示已落库的失败记录。成功运行展示文件卡片、来源（仅 http/https 可点击）、5 项检查、6 项未检查项与按 `run_id` 的导出链接；失败运行不显示导出。
+- **项目页边界**：不支持编辑/删除/归档、追加/移除资料、项目内连续聊天或侧栏分组；共享工作区无 owner/权限，页面与弹窗中均明确提示；运行回复按纯文本显示（不执行 HTML），模型 Markdown 标记会原样呈现。
 
 ## 对接的接口
 
@@ -97,4 +109,10 @@ src/
 | 普通发送 | `POST /api/chat/stream` |
 | Agent 发送 | `POST /api/agent`（返回 `reply + steps + sources + files + elapsed_ms`） |
 | 删除会话 | `DELETE /api/sessions/{id}` |
+| Skill 目录 | `GET /api/skills` |
+| 项目列表 | `GET /api/projects` |
+| 新建项目 | `POST /api/projects`（契约 + `skill_id` + `material_ids` + 可选 `default_provider`） |
+| 项目详情 | `GET /api/projects/{id}`（含 `materials`、`runs`、`skill`） |
+| 运行项目 | `POST /api/projects/{id}/run`（`{message}`；同步返回 `RunInfo` 与 `checks`） |
+| 导出交付包 | `GET /api/projects/{id}/export?run_id=`（`<a download>` 直接下载 zip） |
 | 连接状态 | 会话加载与发送请求会更新 `online`；列表/发送失败显示错误条，首次离线无会话时仅侧栏提示未连接；`SessionsView` 无独立错误/离线 UI |

@@ -1,0 +1,112 @@
+{
+  "capturedAt": "2026-12-28T05:04:41.148Z",
+  "baseUrl": "http://127.0.0.1:18768",
+  "browser": "Microsoft Edge (headless) + playwright-core",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "screenshots": [
+    {
+      "name": "ui-projects.png",
+      "bytes": 104678
+    },
+    {
+      "name": "ui-project-form.png",
+      "bytes": 145503
+    },
+    {
+      "name": "ui-project-detail.png",
+      "bytes": 193504
+    },
+    {
+      "name": "ui-project-checks.png",
+      "bytes": 146460
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "httpErrors": [],
+  "pages": {
+    "list": {
+      "path": "/projects",
+      "theme": "light",
+      "title": "项目：一个项目只解决一个问题",
+      "stat": "1 个进行中 · 累计 1 次运行",
+      "cards": [
+        {
+          "name": "MachineFX 10 分钟答辩",
+          "goal": "把 MachineFX 的 10 分钟课程答辩整理成 10 页 PPT、逐页讲稿与 5 个预判问答",
+          "stats": "2 份资料 1 次运行",
+          "state": "最近运行成功 · 刚刚"
+        }
+      ],
+      "sharedNote": "共享工作区：当前没有账号与权限隔离，所有站点访问者都能查看并运行全部项目；本轮暂不支持编辑 / 删除项目或追加资料。",
+      "horizontalOverflow": false
+    },
+    "form": {
+      "title": "新建项目",
+      "skillText": "答辩 PPT 教练 · v1.0.0 · 需 Agent",
+      "fields": [
+        "项目名称\n*",
+        "绑定 Skill\n*",
+        "一句话问题 goal\n*",
+        "验收标准\n*",
+        "不做什么（排除项）",
+        "默认模型",
+        "项目资料\n可选 · 最多 3 个 .txt / .md / .docx · 单个 ≤10MB"
+      ],
+      "acceptance": "",
+      "hint": "把项目目标与资料压缩成 8–12 页答辩 PPT、逐页讲稿与预判问答 · 需要 Agent 模式（本项目运行时会自动使用 Agent）"
+    },
+    "detail": {
+      "path": "/projects/af15f610a7bf4d6483649cbe49a1d677",
+      "theme": "light",
+      "name": "MachineFX 10 分钟答辩",
+      "goal": "把 MachineFX 的 10 分钟课程答辩整理成 10 页 PPT、逐页讲稿与 5 个预判问答",
+      "skill": "答辩 PPT 教练 v1.0.0",
+      "acceptance": [
+        "8–12 页答辩 PPT，覆盖问题与目标、方案与架构、验证与证据、限制与下一步",
+        "逐页讲稿与 5 个评委可能追问的问题",
+        "不编造数据；缺数据标注“待补充”",
+        "PPT 与讲稿可下载、可打开，结构符合 defense-deck 约定"
+      ],
+      "runStatus": "运行成功",
+      "runMeta": "deepseek / deepseek-chat Skill：defense-deck@1.0.0",
+      "files": [
+        "MachineFX 10 分钟课程答辩.pptx 生成文件 · 36.8 KB",
+        "MachineFX 答辩逐页讲稿与预判问答.docx 生成文件 · 38.5 KB"
+      ],
+      "checkSummary": [
+        "PASS 4",
+        "WARN 1",
+        "FAIL 0"
+      ],
+      "checks": [
+        "PASS 交付物可读取 2 个产物均可回读；PPTX 10 页，讲稿 DOCX 已生成",
+        "PASS 答辩 PPT 结构 10 页（8–12 页）；4 个关键主题均有命中",
+        "WARN 占位符与待补充扫描 发现 16 处 TODO/TBD/待补充 等标记（MachineFX 10 分钟课程答辩.pptx、MachineFX 答辩逐页讲稿与预判问答.docx）；请人工补齐或确认",
+        "PASS 产物与工具预算 产物 2 ≤ 2；搜索步骤 0；白名单工具：create_pptx、create_docx",
+        "PASS 项目资料使用 本次注入 2/2 篇资料（共 773 字，0 篇截断）：MachineFX项目简介.md、答辩要求.md"
+      ],
+      "notChecked": [
+        "内容真实性与数据准确性（未逐条核对原始来源）",
+        "搜索来源是否真正支持结论（当前搜索只有摘要，未抓取全文）",
+        "版权、引用规范与学术诚信（需人工确认）",
+        "隐私与脱敏（需确认材料/产物不含敏感信息）",
+        "排版美观、演示节奏与现场表达效果",
+        "是否完全符合任课教师/评审的全部要求"
+      ],
+      "exportHref": "/api/projects/af15f610a7bf4d6483649cbe49a1d677/export?run_id=4fb0dbbb80034b2ebe158416112536e7",
+      "exportText": "导出交付包",
+      "materials": [
+        "MachineFX项目简介.md 上传附件 · 924 B",
+        "答辩要求.md 上传附件 · 701 B"
+      ],
+      "sharedNote": "共享工作区：当前没有账号、成员或 owner 隔离，所有站点访问者都能查看并运行此项目；本轮不支持编辑 / 删除项目。",
+      "horizontalOverflow": false
+    }
+  },
+  "exportVisibleInChecksShot": true,
+  "finishedAt": "2026-12-28T05:04:45.664Z"
+}

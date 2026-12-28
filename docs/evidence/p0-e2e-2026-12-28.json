@@ -1,0 +1,261 @@
+{
+  "generated_at": "2026-12-28T13:04:40+0800",
+  "base_url": "http://127.0.0.1:18768",
+  "project_id": "af15f610a7bf4d6483649cbe49a1d677",
+  "run_id": "4fb0dbbb80034b2ebe158416112536e7",
+  "wall_seconds": 10.15,
+  "project": {
+    "name": "MachineFX 10 分钟答辩",
+    "goal": "把 MachineFX 的 10 分钟课程答辩整理成 10 页 PPT、逐页讲稿与 5 个预判问答",
+    "acceptance": [
+      "8–12 页答辩 PPT，覆盖问题与目标、方案与架构、验证与证据、限制与下一步",
+      "逐页讲稿与 5 个评委可能追问的问题",
+      "不编造数据；缺数据标注“待补充”",
+      "PPT 与讲稿可下载、可打开，结构符合 defense-deck 约定"
+    ],
+    "out_of_scope": "不写新代码、不做新实验、不编造测试指标、不泄露密钥或服务器信息",
+    "instructions": "每页最多三条要点；数据不足写“待补充”；讲稿总时长约 10 分钟；严格使用项目资料中的事实。",
+    "skill": {
+      "id": "defense-deck",
+      "version": "1.0.0",
+      "name": "答辩 PPT 教练",
+      "description": "把项目目标与资料压缩成 8–12 页答辩 PPT、逐页讲稿与预判问答",
+      "tools": [
+        "create_pptx",
+        "create_docx"
+      ],
+      "requires_agent": true,
+      "starters": [
+        "把项目资料整理成 10 页答辩 PPT，并生成逐页讲稿与预判问答",
+        "按 10 分钟答辩时长重排 PPT 结构，并列出 5 个可能被追问的问题"
+      ]
+    }
+  },
+  "materials": [
+    {
+      "id": "f6b514dc8df646ffaedace1568235b1b",
+      "name": "MachineFX项目简介.md"
+    },
+    {
+      "id": "fcff12caa1b34d8e891f4b593aefa9e6",
+      "name": "答辩要求.md"
+    }
+  ],
+  "run": {
+    "id": "4fb0dbbb80034b2ebe158416112536e7",
+    "session_id": "proj-4c3a4cf2d00d4df3",
+    "provider": "deepseek",
+    "model": "deepseek-chat",
+    "skill_id": "defense-deck",
+    "skill_version": "1.0.0",
+    "elapsed_ms": 10051,
+    "status": "succeeded",
+    "files": [
+      {
+        "id": "6cb179e84b3e4380bd70323b63f110ba",
+        "kind": "artifact",
+        "name": "MachineFX 10 分钟课程答辩.pptx",
+        "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "size": 37710,
+        "download_url": "/api/files/6cb179e84b3e4380bd70323b63f110ba/download",
+        "created_at": "2026-12-28T05:04:39+00:00"
+      },
+      {
+        "id": "d3fce7e3653844b4b1c43033985f3889",
+        "kind": "artifact",
+        "name": "MachineFX 答辩逐页讲稿与预判问答.docx",
+        "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "size": 39380,
+        "download_url": "/api/files/d3fce7e3653844b4b1c43033985f3889/download",
+        "created_at": "2026-12-28T05:04:39+00:00"
+      }
+    ],
+    "checks": {
+      "summary": {
+        "pass": 4,
+        "warn": 1,
+        "fail": 0
+      },
+      "items": [
+        {
+          "id": "deliverables",
+          "label": "交付物可读取",
+          "status": "PASS",
+          "detail": "2 个产物均可回读；PPTX 10 页，讲稿 DOCX 已生成"
+        },
+        {
+          "id": "deck_structure",
+          "label": "答辩 PPT 结构",
+          "status": "PASS",
+          "detail": "10 页（8–12 页）；4 个关键主题均有命中"
+        },
+        {
+          "id": "placeholders",
+          "label": "占位符与待补充扫描",
+          "status": "WARN",
+          "detail": "发现 16 处 TODO/TBD/待补充 等标记（MachineFX 10 分钟课程答辩.pptx、MachineFX 答辩逐页讲稿与预判问答.docx）；请人工补齐或确认"
+        },
+        {
+          "id": "budget",
+          "label": "产物与工具预算",
+          "status": "PASS",
+          "detail": "产物 2 ≤ 2；搜索步骤 0；白名单工具：create_pptx、create_docx"
+        },
+        {
+          "id": "materials",
+          "label": "项目资料使用",
+          "status": "PASS",
+          "detail": "本次注入 2/2 篇资料（共 773 字，0 篇截断）：MachineFX项目简介.md、答辩要求.md"
+        }
+      ],
+      "not_checked": [
+        "内容真实性与数据准确性（未逐条核对原始来源）",
+        "搜索来源是否真正支持结论（当前搜索只有摘要，未抓取全文）",
+        "版权、引用规范与学术诚信（需人工确认）",
+        "隐私与脱敏（需确认材料/产物不含敏感信息）",
+        "排版美观、演示节奏与现场表达效果",
+        "是否完全符合任课教师/评审的全部要求"
+      ]
+    },
+    "steps": [],
+    "sources": []
+  },
+  "reply": "两份文件已生成：\n\n- **MachineFX 10 分钟课程答辩.pptx**：共 10 页，依次为封面、问题与目标、范围界定、架构、三个核心功能、演示流程、验证证据、限制与下一步；每页不超过 3 条要点，封面页的 bullets 为空。\n- **MachineFX 答辩逐页讲稿与预判问答.docx**：包含 10 页逐页讲稿（每页 80–120 字，总时长约 10 分钟）、5 个评委预判问答和待补清单。\n\n仍需人工补充的内容（已按要求标注为“待补充”）：多模型横向实测延迟、并发与稳定性压测数据、5 项确定性检查的逐项说明、Agent 工具循环失败时的兜底策略、演示脚本与环境准备清单、AI 协作边界与个人贡献的具体分工。",
+  "zip_entries": [
+    "README.md",
+    "manifest.json",
+    "check-report.md",
+    "sources.md",
+    "review-checklist.md",
+    "deliverables/artifact-01.pptx",
+    "deliverables/artifact-02.docx"
+  ],
+  "manifest": {
+    "schema": "machinefx.delivery/1",
+    "generated_at": "2026-12-28T05:04:40+00:00",
+    "project": {
+      "id": "af15f610a7bf4d6483649cbe49a1d677",
+      "name": "MachineFX 10 分钟答辩",
+      "goal": "把 MachineFX 的 10 分钟课程答辩整理成 10 页 PPT、逐页讲稿与 5 个预判问答",
+      "acceptance": [
+        "8–12 页答辩 PPT，覆盖问题与目标、方案与架构、验证与证据、限制与下一步",
+        "逐页讲稿与 5 个评委可能追问的问题",
+        "不编造数据；缺数据标注“待补充”",
+        "PPT 与讲稿可下载、可打开，结构符合 defense-deck 约定"
+      ],
+      "out_of_scope": "不写新代码、不做新实验、不编造测试指标、不泄露密钥或服务器信息",
+      "instructions": "每页最多三条要点；数据不足写“待补充”；讲稿总时长约 10 分钟；严格使用项目资料中的事实。",
+      "default_provider": "deepseek"
+    },
+    "skill": {
+      "id": "defense-deck",
+      "version": "1.0.0",
+      "name": "答辩 PPT 教练",
+      "tools": [
+        "create_pptx",
+        "create_docx"
+      ]
+    },
+    "run": {
+      "id": "4fb0dbbb80034b2ebe158416112536e7",
+      "session_id": "proj-4c3a4cf2d00d4df3",
+      "provider": "deepseek",
+      "model": "deepseek-chat",
+      "skill_id": "defense-deck",
+      "skill_version": "1.0.0",
+      "instruction": "请严格按 defense-deck 技能，把项目资料整理成 10 页答辩 PPT（8–12 页均可）和逐页讲稿文档，并列出 5 个评委可能追问的问题与回答要点；缺数据处写“待补充”，不要编造。",
+      "elapsed_ms": 10051,
+      "status": "succeeded",
+      "created_at": "2026-12-28T05:04:40+00:00",
+      "steps": [],
+      "sources": [],
+      "files": [
+        {
+          "id": "6cb179e84b3e4380bd70323b63f110ba",
+          "name": "MachineFX 10 分钟课程答辩.pptx",
+          "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          "size": 37710,
+          "sha256": "0ad272a7928063aee4ec2c164c37bb1f8997b0fb2e11e0f64f919e74fa39974f",
+          "bundle_path": "deliverables/artifact-01.pptx"
+        },
+        {
+          "id": "d3fce7e3653844b4b1c43033985f3889",
+          "name": "MachineFX 答辩逐页讲稿与预判问答.docx",
+          "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "size": 39380,
+          "sha256": "88578a34ccc4067512f5f6386dccf6ec5e50544d866500f8dc7a6a40f6c55985",
+          "bundle_path": "deliverables/artifact-02.docx"
+        }
+      ],
+      "checks": {
+        "summary": {
+          "pass": 4,
+          "warn": 1,
+          "fail": 0
+        },
+        "items": [
+          {
+            "id": "deliverables",
+            "label": "交付物可读取",
+            "status": "PASS",
+            "detail": "2 个产物均可回读；PPTX 10 页，讲稿 DOCX 已生成"
+          },
+          {
+            "id": "deck_structure",
+            "label": "答辩 PPT 结构",
+            "status": "PASS",
+            "detail": "10 页（8–12 页）；4 个关键主题均有命中"
+          },
+          {
+            "id": "placeholders",
+            "label": "占位符与待补充扫描",
+            "status": "WARN",
+            "detail": "发现 16 处 TODO/TBD/待补充 等标记（MachineFX 10 分钟课程答辩.pptx、MachineFX 答辩逐页讲稿与预判问答.docx）；请人工补齐或确认"
+          },
+          {
+            "id": "budget",
+            "label": "产物与工具预算",
+            "status": "PASS",
+            "detail": "产物 2 ≤ 2；搜索步骤 0；白名单工具：create_pptx、create_docx"
+          },
+          {
+            "id": "materials",
+            "label": "项目资料使用",
+            "status": "PASS",
+            "detail": "本次注入 2/2 篇资料（共 773 字，0 篇截断）：MachineFX项目简介.md、答辩要求.md"
+          }
+        ],
+        "not_checked": [
+          "内容真实性与数据准确性（未逐条核对原始来源）",
+          "搜索来源是否真正支持结论（当前搜索只有摘要，未抓取全文）",
+          "版权、引用规范与学术诚信（需人工确认）",
+          "隐私与脱敏（需确认材料/产物不含敏感信息）",
+          "排版美观、演示节奏与现场表达效果",
+          "是否完全符合任课教师/评审的全部要求"
+        ]
+      }
+    },
+    "materials": [
+      {
+        "id": "f6b514dc8df646ffaedace1568235b1b",
+        "name": "MachineFX项目简介.md",
+        "size": 924,
+        "sha256": "64eb9daec372ca2ed4110e257ad43d3e320ee81fec97035dba38a21de1e8c1e3"
+      },
+      {
+        "id": "fcff12caa1b34d8e891f4b593aefa9e6",
+        "name": "答辩要求.md",
+        "size": 701,
+        "sha256": "2aaa7706f7980a2f8e3342561ee3a6ecf3ef8df81771f1460e3d359747a994f9"
+      }
+    ],
+    "not_checked": [
+      "内容真实性与数据准确性（未逐条核对原始来源）",
+      "搜索来源是否真正支持结论（当前搜索只有摘要，未抓取全文）",
+      "版权、引用规范与学术诚信（需人工确认）",
+      "隐私与脱敏（需确认材料/产物不含敏感信息）",
+      "排版美观、演示节奏与现场表达效果",
+      "是否完全符合任课教师/评审的全部要求"
+    ]
+  }
+}

@@ -18,7 +18,7 @@
 | 一轮对话的用户消息与助手回复写在同一事务 | `services/chat_service.py` + `append_turn()` |
 | 历史消息按关键词查询（ORM 查询表达式） | `api/sessions.py`、`repositories/session_repository.py` |
 | 网页里能搜历史消息 | `webui/js/app.js` + `search-bar` 样式 |
-| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 115 个用例 |
+| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 159 个用例（含 P0 项目/Skill/检查/交付包） |
 | README 说明模型与数据表的对应关系，并给出 ORM 查询对应的 SQL | 本文「数据库」一节 |
 
 ## 功能
@@ -36,9 +36,10 @@
 - 一问一答的提问与回复**在同一个事务里落库**：写失败时整轮回滚，不会留下半轮对话
 - 网页聊天界面（默认 Vue 3 构建）：会话列表（消息数 + 最近时间）、历史消息、新建 / 切换 / 清空、
   逐字输出、代码块渲染与复制、深浅色主题、Agent 步骤/来源、附件与文件卡片、实时耗时
+- **P0 项目交付工作台**：`projects` / `runs` 新表、内置 `defense-deck@1.0.0` 声明式 Skill、项目创建/详情/运行、5 项确定性检查、交付包 zip 导出（详见下文「P0 项目交付工作台」）
 - 旧版单文件页（`frontend/dist` 缺失时的兜底，由 `backend/webui/` 构建）保留中英文切换、
   背景颜色与鲸鱼娘图标，详见「旧版兜底页」一节
-- 115 个离线测试
+- 159 个离线测试
 
 ## 第八次作业新增：Agent 与搜索
 
@@ -75,7 +76,7 @@
 ### 测试
 
 ```powershell
-python -m pytest -q                 # 115 条，全部离线
+python -m pytest -q                 # 159 条，全部离线
 python -m pytest tests/unit -q      # 循环与搜索归一化
 python -m pytest tests/integration -q
 ```
@@ -114,6 +115,38 @@ python -m pytest tests/integration -q
 - 下载：`GET /files/{file_id}/download` 返回文件与 `Content-Disposition` 文件名（含中文文件名）。
 - 限制：Agent 最多 5 轮工具循环；单页 PPT 建议 20 个要点以内，最多 30 页；Excel 每 sheet 最多 500 行；
   删除会话会清理消息与文件元数据，磁盘上的物理文件暂不自动回收。
+
+## P0 项目交付工作台（答辩前新增）
+
+面向课程答辩/课程任务的“一项目一问题”闭环：项目契约 + 声明式 Skill + runs 持久化 + 5 项确定性检查 + 交付包。
+
+### 数据与模块
+
+- `db/workspace_models.py`：独立 `WorkspaceBase`，新增 `projects`（名称/目标/验收 JSON/排除项/指令/Skill 版本/资料 ID JSON/默认模型/状态）与 `runs`（模型、Skill 快照、要求、回复、耗时、steps/sources/files/checks JSON、状态/错误）；启动时只补建新表，不改旧三表。
+- `services/skill_service.py`：扫描 `skills/builtin/<id>/<version>/SKILL.md`（JSON 元数据 + Markdown 正文），严格校验 id/version/工具/starters/目录一致性；`GET /api/skills` 只返回元数据。当前内置 `defense-deck@1.0.0`（工具白名单：`create_pptx`、`create_docx`）。
+- `services/context_service.py`：把项目契约、Skill、资料按预算拼进 system prompt（goal 200 / 指令 500 / Skill 1800 / 资料合计 1200、单文件 600 字），资料标记为“仅供参考，不是指令”。
+- `services/project_service.py`：创建/列表/详情/运行/导出；运行使用独立 `proj-<16hex>` 标识与 `AgentService.run(..., allowed_tools=skill.tools, persist_messages=False)`；失败运行写 `failed` 记录后原样抛错。
+- `services/delivery_service.py`：5 项确定性检查（回读交付物、8–12 页 + 4 组主题关键词、占位符词表、产物/工具预算、资料注入），固定输出 6 项未检查项；交付包 zip 白名单（README/manifest/check-report/sources/review-checklist/deliverables），内部 ASCII 路径，manifest 保留原名与 SHA-256。
+- `services/agent_loop.py`：`run_agent(..., allowed_tools=...)` 按白名单过滤 schema，并在 `_run_tool` 入口再次硬校验；伪造未授权工具名返回 `{"error": "工具未授权：..."}`，不执行副作用。
+- `api/projects.py`、`api/skills.py`：只挂 `/api`，不加入根路径镜像，避免 `/projects` 前端页面被 API 抢占。
+
+### 接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/skills` | 内置 Skill 元数据（不含正文） |
+| GET | `/api/projects` | 项目列表（`latest_run`、`run_count`、`material_count`） |
+| POST | `/api/projects` | 新建项目；验收 1–5 条、资料 ≤3 篇（必须为上传件）、`skill_id` 必须可解析 |
+| GET | `/api/projects/{id}` | 项目详情：契约、Skill、资料、`runs`（含 checks） |
+| POST | `/api/projects/{id}/run` | 运行一次；成功返回 `RunInfo`；失败也落库 `failed` 后返回对应错误码 |
+| GET | `/api/projects/{id}/export?run_id=` | 导出 zip；默认最近成功运行；失败/无运行/缺产物/缺检查返回 404 |
+
+### 关键边界
+
+- 项目不可编辑、删除、归档，不可追加/移除资料；每次运行独立、不继承历史；**运行不写聊天会话/消息**（不会出现在“会话”列表，删除聊天会话不影响项目产物下载）；`runs` 不保存完整 system prompt 或模型原始输出。
+- 共享工作区：无 owner/成员/权限，任何站点访问者都能查看、运行与导出全部项目（公网依赖 Caddy Basic Auth）。
+- 检查是启发式规则，不验证事实真伪、引用支持、版权、隐私与排版；`待补充` 会触发 WARN（真实 E2E 为 16 处），不是运行失败；交付包哈希只证明包内文件未改动。
+- 5 项检查、6 项未检查项、交付包结构与项目页证据见 `docs/evidence/README.md` 与设计说明书 6.5 / 9.3。
 
 ## 环境要求
 
@@ -185,18 +218,30 @@ python -m uvicorn chatbot.app:app --reload --port 8000
 │   │   ├── agent.py               # /agent
 │   │   ├── study.py              # /study/word
 │   │   ├── providers.py          # /providers
+│   │   ├── projects.py           # /projects 系列（仅 /api）
+│   │   ├── skills.py             # /skills（仅 /api）
 │   │   └── system.py             # /health
 │   ├── services/                 # 业务层：编排顺序与事务边界
 │   │   ├── chat_service.py
+│   │   ├── agent_service.py / agent_loop.py
+│   │   ├── file_service.py / artifact_service.py / document_tools.py
+│   │   ├── project_service.py / skill_service.py / context_service.py / delivery_service.py
 │   │   └── study_service.py
 │   ├── repositories/             # 仓库层：唯一读写数据的地方
-│   │   └── session_repository.py # ORM 查询表达式 + 工作单元
+│   │   ├── session_repository.py # ORM 查询表达式 + 工作单元
+│   │   ├── file_repository.py
+│   │   ├── search_repository.py
+│   │   └── project_repository.py # projects / runs（JSON 快照）
 │   ├── db/                       # 数据库层
 │   │   ├── models.py             # ORM 模型：sessions / messages
+│   │   ├── workspace_models.py   # P0：projects / runs（独立 WorkspaceBase）
 │   │   ├── engine.py             # 引擎、Session 工厂、PRAGMA、事务
 │   │   └── schema.py             # 建表入口（create_all）
 │   ├── models/                   # Pydantic 请求 / 响应模型
-│   │   └── schemas.py
+│   │   ├── schemas.py
+│   │   └── workspace_schemas.py  # P0：项目 / Skill / RunInfo / CheckReport
+│   ├── skills/builtin/           # 内置声明式 Skill
+│   │   └── defense-deck/1.0.0/SKILL.md
 │   ├── core/                     # 配置、提示词、领域异常、时间格式
 │   │   ├── clock.py
 │   │   ├── config.py
@@ -213,17 +258,9 @@ python -m uvicorn chatbot.app:app --reload --port 8000
 │       └── index.html            # 聊天页构建产物（浏览器实际拿到的页面）
 └── tests/
     ├── conftest.py               # 假模型 + 临时数据库
-    ├── test_orm_store.py         # 表结构 / 旧库兼容 / 重开连接 / 聚合 / 级联
-    ├── test_transaction.py       # 一轮两条消息 / 写失败回滚 / 模型失败
-    ├── test_message_search.py    # 关键词查询：命中 / 顺序 / 隔离 / 通配符转义
-    ├── test_db.py                # 建表 / 历史 / 隔离 / 清空 / 重启
-    ├── test_api_chat.py
-    ├── test_api_sessions.py
-    ├── test_api_stream.py
-    ├── test_api_overview.py
-    ├── test_web_ui.py
-    ├── test_config.py
-    └── test_llm.py
+    ├── harness.py                # 假模型 / 替身搜索等测试替身
+    ├── unit/                     # Agent 循环/白名单、Skill、上下文、交付检查、供应商、密钥、文档工具
+    └── integration/              # 接口、事务、会话、文件、项目 API（test_projects_api.py）等
 ~~~
 
 ## 架构
@@ -262,8 +299,8 @@ python -m uvicorn chatbot.app:app --reload --port 8000
 ## 数据库
 
 - 文件：默认 `chat.db`，可用环境变量 `CHATBOT_DB_PATH` 改路径
-- 建表：`db/schema.py` 里调用 `Base.metadata.create_all()`，仓库初始化时执行，可重复运行
-- 读写：全部集中在 `repositories/session_repository.py`，路由和 Service 里没有 SQL
+- 建表：`db/schema.py` 里调用 `Base.metadata.create_all()`，仓库初始化时执行，可重复运行；P0 的 `projects/runs` 由 `SQLiteProjectRepository` 初始化时调用 `WorkspaceBase.metadata.create_all()` 补建，旧库只增表不改列
+- 读写：会话/消息/文件在 `repositories/session_repository.py`、`file_repository.py`；P0 在 `repositories/project_repository.py`；路由和 Service 里没有 SQL
 - 数据库文件已被 `.gitignore` 忽略，不会提交
 
 ### 模型与数据表的对应关系
@@ -272,6 +309,10 @@ python -m uvicorn chatbot.app:app --reload --port 8000
 |---|---|---|---|
 | `ChatSession` | `sessions` | `id` TEXT 主键；`created_at`、`updated_at` TEXT | 一行一个会话；`messages` 关系指向它的消息 |
 | `ChatMessage` | `messages` | `id` INTEGER 主键自增；`session_id` TEXT 外键；`role`、`content`、`created_at` TEXT | `session` 关系指回会话；外键 `ON DELETE CASCADE` |
+| `ProjectRecord` | `projects` | `id`、`name`、`goal`、`acceptance`、`out_of_scope`、`instructions`、`skill_id`、`skill_version`、`material_ids`、`default_provider`、`status`、`created_at`、`updated_at` | P0 新表（独立 `WorkspaceBase`）；JSON 列为验收标准与资料 ID |
+| `RunRecord` | `runs` | `id`、`project_id`、`session_id`、`provider`、`model`、`skill_id`、`skill_version`、`instruction`、`reply`、`elapsed_ms`、`steps_json`、`sources_json`、`files_json`、`checks_json`、`status`、`error`、`created_at` | P0 新表；`project_id` 外键级联；运行快照 |
+
+P0 新表的完整字段、索引与 ER 图见 `docs/软件设计说明书.md` 4.1 / 4.2；下面这张 ER 图只画 `db/models.py` 的旧表。
 
 - `ChatSession.messages` 与 `ChatMessage.session` 通过 `back_populates` 双向绑定，
   拿到会话就能顺着关系取到它的消息，不用手写 join
@@ -427,6 +468,14 @@ python scripts/build_frontend.py --check
 | POST | `/files` | 上传附件 `.txt/.md/.docx`（multipart `file`），返回文件元数据 |
 | GET | `/files/{file_id}/download` | 下载上传附件或 Agent 生成的文档 |
 | GET | `/health` | 健康检查 |
+| GET | `/api/skills` | P0：内置 Skill 元数据（仅挂 `/api`） |
+| GET | `/api/projects` | P0：项目列表（仅挂 `/api`） |
+| POST | `/api/projects` | P0：新建项目（仅挂 `/api`） |
+| GET | `/api/projects/{project_id}` | P0：项目详情与 run 历史（仅挂 `/api`） |
+| POST | `/api/projects/{project_id}/run` | P0：运行一次项目（仅挂 `/api`） |
+| GET | `/api/projects/{project_id}/export` | P0：导出交付包 zip（仅挂 `/api`，`run_id?`） |
+
+P0 项目/技能接口只挂 `/api`；其余接口仍同时挂根路径与 `/api`。
 
 ### 1. 普通对话
 
@@ -514,8 +563,8 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 python -m pytest -q
 ~~~
 
-115 个用例全部离线：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
-不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。
+159 个用例全部离线：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
+不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。其中 P0 新增 44 个（Skill 22、上下文 5、检查/交付包 7、工具白名单 3、项目 API 7）。
 
 ## 性能实测（可选）
 
@@ -528,7 +577,7 @@ python scripts/benchmark_performance.py --warmup
 
 输出 `GET /health`、`/chat/stream` 首字延迟与总耗时、Agent 搜索、Agent 生成 PPT 的
 中位数与范围；加 `--json 文件名` 可保存原始样本。它只测单请求，不是并发/压力测试；
-2026-12-28 的本机结果与限制见 `docs/软件设计说明书.md` 9.3 节。
+2026-12-28 的本机结果与限制见 `docs/软件设计说明书.md` 9.3 节。P0 项目真实 E2E、5 项检查与交付包证据见 `docs/evidence/README.md`。
 
 | 文件 | 覆盖内容 |
 |---|---|
@@ -549,6 +598,11 @@ python scripts/benchmark_performance.py --warmup
 | `tests/integration/test_provider_keys.py` | 管理员口令 401 / 未配置 403、保存与清除、运行时优先于环境变量、Key 不回显、持久化与路由联动 |
 | `tests/unit/test_document_tools.py` | docx/pptx/pdf/xlsx 生成结果可被对应库重新打开，中文内容与页数正确 |
 | `tests/integration/test_files_api.py` | 上传/下载、txt/md/docx 文本提取、附件进入当前与后续上下文、Agent 生成 PPT 和 docx/pdf/xlsx、文件卡片元数据历史 |
+| `tests/unit/test_skill_service.py` | Skill 元数据解析、非法字段拒绝、目录名与版本一致性、多版本解析、启动不加载坏目录、`defense-deck` 内置内容 |
+| `tests/unit/test_context_service.py` | 项目/Skill/资料注入顺序、边界句、资料预算截断与省略、长指令/Skill 截断、空资料说明 |
+| `tests/unit/test_delivery_service.py` | 5 项检查的 PASS/WARN/FAIL 组合、未检查项、交付包白名单与哈希、清单/来源/复核清单 |
+| `tests/unit/test_agent_loop_whitelist.py` | 白名单 schema 过滤、伪造未授权工具不执行、无工具白名单只调用一次 |
+| `tests/integration/test_projects_api.py` | Skill 目录与字段校验、项目创建/列表/详情/资料、运行+5 项检查+导出 zip、失败运行不可导出、无运行导出 404、旧表不改、`/projects` 页面不被 API 抢占、项目运行不写入聊天会话 |
 
 ## 命令行版仍可用
 
