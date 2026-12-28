@@ -165,7 +165,7 @@ backend\.venv\Scripts\python.exe deploy\package_release.py
   不执行模型给出的任意代码；
 - 生成的文件在回复下方以文件卡片展示，可点击下载；文件元数据存在 SQLite `files` 表，
   刷新会话或重启服务后仍可下载；上传接口为 `POST /api/files`，下载接口为 `GET /api/files/{id}/download`；
-- Agent 响应新增 `files` 与 `elapsed_ms` 字段；前端运行期间实时显示“正在处理… 已用 N 秒”，
+- Agent 响应新增 `files` 与 `elapsed_ms` 字段；前端运行期间实时显示“正在处理… X.Xs”，
   完成后在消息下方显示最终用时；
 - 文件默认保存在 `CHATBOT_FILES_DIR`（生产环境 `/srv/chatbot/data/files`），备份脚本会一并打包。
 
@@ -177,6 +177,9 @@ python -m pytest -q          # 115 条，全部离线（假模型 + 替身搜索
 ```
 
 `tests/unit` 覆盖 Agent 循环、搜索/供应商/密钥存储与文档生成器；`tests/integration` 覆盖接口、事务、会话、静态托管、多模型路由、密钥权限以及上传/下载/文件工具链路。
+
+性能采样（需要真实 Key 与运行中的服务）：`backend\.venv\Scripts\python.exe backend\scripts\benchmark_performance.py --warmup`。
+2026-12-28 的本机单请求实测（首字延迟、Agent 搜索、PPT 生成）与边界见设计说明书 9.3 节；它不是并发/压力测试。
 
 ## 两个 PR
 

@@ -1,0 +1,280 @@
+{
+  "generated_at": "2026-12-28T12:27:51+08:00",
+  "base_url": "http://127.0.0.1:18767",
+  "method": {
+    "warmup": true,
+    "health_runs": 20,
+    "stream_runs": 5,
+    "agent_search_runs": 3,
+    "agent_file_runs": 2,
+    "note": "本机回环单请求采样；真实模型/搜索；非并发压测"
+  },
+  "provider_availability": [
+    {
+      "id": "deepseek",
+      "model": "deepseek-chat",
+      "available": true,
+      "key_source": "env"
+    },
+    {
+      "id": "kimi",
+      "model": "kimi-k3.1-pro",
+      "available": false,
+      "key_source": null
+    },
+    {
+      "id": "glm",
+      "model": "glm-5.4",
+      "available": false,
+      "key_source": null
+    },
+    {
+      "id": "qwen",
+      "model": "qwen-plus",
+      "available": false,
+      "key_source": null
+    }
+  ],
+  "health": {
+    "samples": [
+      {
+        "total_ms": 41.74,
+        "status": 200
+      },
+      {
+        "total_ms": 3.02,
+        "status": 200
+      },
+      {
+        "total_ms": 2.32,
+        "status": 200
+      },
+      {
+        "total_ms": 2.19,
+        "status": 200
+      },
+      {
+        "total_ms": 2.3,
+        "status": 200
+      },
+      {
+        "total_ms": 2.51,
+        "status": 200
+      },
+      {
+        "total_ms": 2.4,
+        "status": 200
+      },
+      {
+        "total_ms": 2.65,
+        "status": 200
+      },
+      {
+        "total_ms": 2.68,
+        "status": 200
+      },
+      {
+        "total_ms": 2.35,
+        "status": 200
+      },
+      {
+        "total_ms": 2.4,
+        "status": 200
+      },
+      {
+        "total_ms": 2.31,
+        "status": 200
+      },
+      {
+        "total_ms": 2.1,
+        "status": 200
+      },
+      {
+        "total_ms": 2.27,
+        "status": 200
+      },
+      {
+        "total_ms": 2.29,
+        "status": 200
+      },
+      {
+        "total_ms": 2.41,
+        "status": 200
+      },
+      {
+        "total_ms": 2.64,
+        "status": 200
+      },
+      {
+        "total_ms": 3.63,
+        "status": 200
+      },
+      {
+        "total_ms": 2.66,
+        "status": 200
+      },
+      {
+        "total_ms": 2.59,
+        "status": 200
+      }
+    ],
+    "summary": {
+      "n": 20,
+      "median_ms": 2.4,
+      "min_ms": 2.1,
+      "max_ms": 41.7,
+      "mean_ms": 4.5
+    }
+  },
+  "stream": {
+    "samples": [
+      {
+        "first_token_ms": 753.02,
+        "total_ms": 1349.15,
+        "chunks": 109,
+        "bytes": 468
+      },
+      {
+        "first_token_ms": 1088.63,
+        "total_ms": 1600.48,
+        "chunks": 102,
+        "bytes": 453
+      },
+      {
+        "first_token_ms": 708.41,
+        "total_ms": 1480.08,
+        "chunks": 81,
+        "bytes": 371
+      },
+      {
+        "first_token_ms": 963.56,
+        "total_ms": 1497.36,
+        "chunks": 103,
+        "bytes": 489
+      },
+      {
+        "first_token_ms": 643.81,
+        "total_ms": 1190.16,
+        "chunks": 99,
+        "bytes": 476
+      }
+    ],
+    "first_token": {
+      "n": 5,
+      "median_ms": 753.0,
+      "min_ms": 643.8,
+      "max_ms": 1088.6,
+      "mean_ms": 831.5
+    },
+    "total": {
+      "n": 5,
+      "median_ms": 1480.1,
+      "min_ms": 1190.2,
+      "max_ms": 1600.5,
+      "mean_ms": 1423.4
+    }
+  },
+  "agent_search": {
+    "samples": [
+      {
+        "session_id": "bench-search-818fcefee7",
+        "total_ms": 3248.18,
+        "server_elapsed_ms": 3241,
+        "steps": 1,
+        "sources": 3,
+        "files": []
+      },
+      {
+        "session_id": "bench-search-083fe4b091",
+        "total_ms": 2609.84,
+        "server_elapsed_ms": 2602,
+        "steps": 1,
+        "sources": 3,
+        "files": []
+      },
+      {
+        "session_id": "bench-search-b8d4b2870e",
+        "total_ms": 3001.14,
+        "server_elapsed_ms": 2990,
+        "steps": 1,
+        "sources": 3,
+        "files": []
+      }
+    ],
+    "valid": 3,
+    "total": {
+      "n": 3,
+      "median_ms": 3001.1,
+      "min_ms": 2609.8,
+      "max_ms": 3248.2,
+      "mean_ms": 2953.1
+    },
+    "server_elapsed": {
+      "n": 3,
+      "median_ms": 2990.0,
+      "min_ms": 2602.0,
+      "max_ms": 3241.0,
+      "mean_ms": 2944.3
+    }
+  },
+  "agent_ppt": {
+    "samples": [
+      {
+        "session_id": "bench-ppt-57b2ad18b3",
+        "total_ms": 2931.49,
+        "server_elapsed_ms": 2925,
+        "steps": 0,
+        "sources": 0,
+        "files": [
+          {
+            "name": "性能测试演示.pptx",
+            "size": 30397,
+            "url": "/api/files/e366459d9207428f814799a17d1df991/download"
+          }
+        ],
+        "download_ms": 26.25,
+        "download_status": 200,
+        "download_bytes": 30397
+      },
+      {
+        "session_id": "bench-ppt-343e92a4e1",
+        "total_ms": 1880.34,
+        "server_elapsed_ms": 1874,
+        "steps": 0,
+        "sources": 0,
+        "files": [
+          {
+            "name": "性能测试演示.pptx",
+            "size": 30427,
+            "url": "/api/files/c8bde04196f74975a641c6a359128ed8/download"
+          }
+        ],
+        "download_ms": 15.92,
+        "download_status": 200,
+        "download_bytes": 30427
+      }
+    ],
+    "valid": 2,
+    "total": {
+      "n": 2,
+      "median_ms": 2405.9,
+      "min_ms": 1880.3,
+      "max_ms": 2931.5,
+      "mean_ms": 2405.9
+    },
+    "server_elapsed": {
+      "n": 2,
+      "median_ms": 2399.5,
+      "min_ms": 1874.0,
+      "max_ms": 2925.0,
+      "mean_ms": 2399.5
+    },
+    "download": {
+      "n": 2,
+      "median_ms": 21.1,
+      "min_ms": 15.9,
+      "max_ms": 26.2,
+      "mean_ms": 21.1
+    }
+  }
+}

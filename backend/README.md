@@ -517,6 +517,19 @@ python -m pytest -q
 115 个用例全部离线：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
 不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。
 
+## 性能实测（可选）
+
+在服务运行时，`scripts/benchmark_performance.py` 用真实 DeepSeek 采样本机单请求性能
+（脚本不读取 `.env`、不打印 Key；建议对隔离数据库运行）：
+
+~~~powershell
+python scripts/benchmark_performance.py --warmup
+~~~
+
+输出 `GET /health`、`/chat/stream` 首字延迟与总耗时、Agent 搜索、Agent 生成 PPT 的
+中位数与范围；加 `--json 文件名` 可保存原始样本。它只测单请求，不是并发/压力测试；
+2026-12-28 的本机结果与限制见 `docs/软件设计说明书.md` 9.3 节。
+
 | 文件 | 覆盖内容 |
 |---|---|
 | `tests/test_orm_store.py` | ORM 生成的表结构与旧库一致、旧库数据可读且建表语句不变、重开连接历史仍在、会话隔离、概览聚合、级联删除 |
