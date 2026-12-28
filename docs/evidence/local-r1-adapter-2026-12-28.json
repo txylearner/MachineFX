@@ -165,5 +165,6 @@
     "PPTX 实际页数/内容可能与模型自述不一致（qwen3 样本实读 9 页 vs 自称 10 页；R1 本次实读 10 页）",
     "本地还没有真实云端 Key，本地云端回退尚未用真实调用验证；离线测试覆盖云端路径",
     "GitHub 推送/PR 与云服务器部署、SSH 隧道尚未执行（等待授权/连接信息）；线上仍为 00774de"
-  ]
+  ],
+  "post_deploy_note": "2026-12-28 22:00 CST: the branch was pushed (PR #32) and deployed to the new production server at 52d8bcc; online verification is recorded in docs/evidence/online-deploy-2026-12-28.json. This file remains the local pre-deploy test record (scope unchanged)."
 }

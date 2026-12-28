@@ -4,36 +4,37 @@
 > 范围：全部 Git 跟踪文件、全部 108 个历史提交、11 张截图、真实交付包样本、发布包、前端构建产物、P0 新代码与部署流程。
 > 结论先行：**当前版本（HEAD）与文档未检出真实 Key、服务器地址、域名、姓名/学号等敏感值**；发现 **2 项历史/元数据遗留**（旧提交中的本机路径含姓名、全部旧提交的作者邮箱为个人邮箱）与若干已知残余风险；本轮补了 3 项低风险加固并加回归测试。历史是否重写需你决定，本次未改写。
 >
-> **增量更新（2026-12-28 晚）**：本地分支 `feat/local-ollama` 按路径 B 接入本地 Ollama 后，对新增/修改范围做了增量复核；随后同一分支又实现了 **R1 受约束 JSON 工具适配器**与 **FAIL/无交付物导出保护**，并对新增范围再次复核（第 11 节已合并两轮增量）。线上 `main`（交接文档记录为 `00774de`）未改动、未部署；前 10 节的结论仍是当时 `main` 的复核基线，除增量复核明确指出的变化外继续适用。
+> **增量更新（2026-12-28 晚）**：本地分支 `feat/local-ollama` 按路径 B 接入本地 Ollama 后，对新增/修改范围做了增量复核；随后同一分支又实现了 **R1 受约束 JSON 工具适配器**与 **FAIL/无交付物导出保护**。之后分支已 push 并创建 **PR #32**，并在用户新服务器上完成备份、升级（`52d8bcc`）、反向隧道与线上验收；`main` 仍未合并。第 11 节已合并两轮增量与部署复核；前 10 节的结论仍是当时 `main` 的复核基线，除增量复核明确指出的变化外继续适用。
 
 ---
 
-## 11. 本地 Ollama 接入的增量复核（2026-12-28 晚，feat/local-ollama，未上线）
+## 11. 本地 Ollama 接入的增量复核（2026-12-28 晚，feat/local-ollama，已部署 52d8bcc，PR #32 待合并）
 
-> 范围：相对 `main`（`c51bbc2`）的本地改动——本地 Ollama 接入（`core/config.py`、`llm/providers.py`、`llm/chat.py`、`llm/history.py`、`llm/key_store.py`、`api/providers.py`、`core/exceptions.py`、`models/schemas.py`、`services/{chat,agent,study,project}_service.py`、前端 `ProviderKeyModal.vue` / `ProjectFormModal.vue`）与第二轮增量（`services/agent_loop.py` 的本地 R1 JSON 适配器、`services/agent_service.py`、`services/project_service.py` 的导出保护、`frontend/src/views/ProjectDetailView.vue`、`tests/unit/test_local_tool_adapter.py`、测试/配置/`.env.example`/`deploy/env.production.example`、文档与 2 张新截图）。未改表结构、未改 Caddy/deploy 脚本、未登录服务器、未上传发布包、未 push。
+> 范围：相对 `main`（`c51bbc2`）的本地改动——本地 Ollama 接入、第二轮增量（`services/agent_loop.py` 的本地 R1 JSON 适配器、`services/agent_service.py`、`services/project_service.py` 的导出保护、`frontend/src/views/ProjectDetailView.vue`、`tests/unit/test_local_tool_adapter.py`、测试/配置模板、文档与 2 张截图），以及第三轮部署改动（`deploy/install.sh` 升级时追加 `CHATBOT_OLLAMA_*` 默认项、`.gitattributes` 强制部署脚本 LF、发布包 198 文件、用户新服务器备份与升级到 `52d8bcc`、反向隧道与线上验收）。已获用户授权登录新服务器并部署；**未合并 `main`**；未改表结构、未改 Caddy 路由、未开放 11434；仓库仍不写服务器地址、域名、密码或 Key。
 >
-> 结论：**未发现新增真实 Key、服务器地址、个人本机路径或密钥回显；本地 Ollama 免 Key 且只连 `127.0.0.1:11434`；本地 Key 保存/清除被明确拒绝；错误提示不泄露 base_url；R1 适配器不发送原生 tools、只允许现有 5 个固定工具且服务端校验/裁剪参数、非法或未授权输出不执行；FAIL/无交付物运行导出返回 404、前端隐藏按钮；`/api/*` 的 `Cache-Control: no-store` 与原有 P0/安全边界未退化**。残余风险见本节末尾。
+> 结论：**未发现新增真实 Key、服务器地址、个人本机路径或密钥回显；本地 Ollama 免 Key 且只连回环；本地 Key 保存/清除被明确拒绝；错误提示不泄露 base_url；R1 适配器不发送原生 tools、只允许现有 5 个固定工具且服务端校验/裁剪参数、非法或未授权输出不执行；FAIL/无交付物运行导出返回 404、前端隐藏按钮；`/api/*` 的 `Cache-Control: no-store` 与原有 P0/安全边界未退化**。线上部署已完成备份、SHA 校验、`52d8bcc` 升级与验收；服务器 11434 仅监听回环，断隧道 503、云端 200；临时 GitHub/运维密钥已清理，受限隧道密钥保留至答辩后。残余风险见本节末尾。
 
 | 检查项 | 结论与依据 |
 | --- | --- |
-| 凭据与仓库卫生 | 未新增任何真实 Key、口令或私钥；`.env.example` / `deploy/env.production.example` 只写本地回环 URL、模型名、超时、工具模式与占位值；测试只用 `sk-test` 等假值；`.env`、`chat.db`、`provider_keys.json` 仍被忽略且未提交；本机 `.env` 按批准改为本地优先（清空占位 DeepSeek Key、`DEFAULT_PROVIDER=ollama`、`MAX_HISTORY=10`、`TOOL_MODE=auto`），未入库；新增证据 JSON 与 2 张截图已检查，不含 Key、账号、服务器地址或本地绝对路径（截图只含本机演示界面与通用内容）。 |
+| 凭据与仓库卫生 | 未新增任何真实 Key、口令或私钥；`.env.example` / `deploy/env.production.example` 只写本地回环 URL、模型名、超时、工具模式与占位值；测试只用 `sk-test` 等假值；`.env`、`chat.db`、`provider_keys.json` 仍被忽略且未提交；本机 `.env` 按批准改为本地优先（清空占位 DeepSeek Key、`DEFAULT_PROVIDER=ollama`、`MAX_HISTORY=10`、`TOOL_MODE=auto`），未入库；新增证据 JSON 与 2 张截图已检查，不含 Key、账号、服务器地址或本地绝对路径；`docs/evidence/online-deploy-2026-12-28.json` 只记录部署/验收的非敏感数据。部署收尾已移除临时 GitHub deploy key 与服务器运维密钥、删除本地对应私钥；仅保留受限隧道密钥至答辩后。 |
 | 本地供应商免 Key | `Provider.requires_key=False` 时 `available` 只要求模型名/地址非空，忽略运行时或环境变量 Key 覆盖；`/providers` 返回 `requires_key`，仍不返回 Key/base_url；测试断言响应无 `sk-`、无 `127.0.0.1`/base_url。 |
 | Key 写入保护 | 本地 `ollama` 的 `PUT/DELETE /providers/ollama/key` 在管理员口令校验通过后返回 400（“本地 Ollama 无需 API Key，不能保存或清除密钥”）；`FileProviderKeyStore` 拒绝写入并在读取旧文件时忽略 `ollama` 项；未降低云端 Key 的 401/403 保护。 |
-| 网络暴露面 | 本机实测 `Get-NetTCPConnection -LocalPort 11434` 仅显示 `127.0.0.1:11434`；没有设置 `OLLAMA_HOST=0.0.0.0`，没有新增 Caddy 路由或安全组/防火墙规则；本地 Ollama 服务自身无鉴权，这是回环信任边界，部署到服务器时仅通过 SSH 反向隧道转发回环端口，禁止公网开放 11434。 |
+| 网络暴露面 | 本机实测 `Get-NetTCPConnection -LocalPort 11434` 仅显示 `127.0.0.1:11434`；没有设置 `OLLAMA_HOST=0.0.0.0`；线上实测服务器 11434 仅监听 `127.0.0.1:11434`；未新增 Caddy 路由、未修改安全组/防火墙、未开放 11434；公网仍只由 Caddy 443 + Basic Auth 提供。Ollama 自身无鉴权，仅通过受限隧道密钥（`restrict,port-forwarding,permitlisten="127.0.0.1:11434"`）转发回环端口。 |
 | 错误信息与日志 | 本地流式请求先做 `GET /v1/models` 预检，Ollama 未启动/模型未拉取时在开始流之前返回 503 中文提示；非流式/Agent 异常经 `describe_model_error()` 映射为 503 或只保留异常类名的 502，响应不包含 base_url、Key 或上游原文；应用不主动打印请求体、Key 或本地地址。 |
 | 模型输出与 XSS | 前端仍不使用 `v-html`/HTML 渲染；本地 R1 的思考内容被丢弃/过滤的只是本地供应商的思考字段（实测 Ollama 0.40.26 为 `reasoning`，原生接口为 `thinking`）与 `<think>` 块，最终回答仍以文本插值显示，不执行模型输出；云端输出路径未改。R1 适配器的 JSON 输出由服务端解析为工具名/参数并裁剪后交固定生成器，不会当作 HTML 或代码执行；非法 JSON/未授权工具只作为纠正提示，不执行。 |
 | P0 与工具边界 | 工具白名单、检查与交付包逻辑保留；`agent_loop.py` 新增的适配器分支只对本地启用，不改云端与 qwen3 原生路径；适配器不发送原生 `tools`，只在 `allowed_tools`（或默认 5 个工具）内执行，工具名/参数经服务端白名单与裁剪，缺必需参数先修复一次、仍缺则不执行；项目模式按白名单顺序执行并确定性收口，超轮次/失败如实说明，不伪造交付；R1 原生 tool calling 仍不可用（模板不注入 `.tools`），项目模板默认仍为 DeepSeek；本地 `.env` 默认 ollama 只影响本机演示。无产物或检查 FAIL 时导出 404。 |
 | 本地 R1 受约束 JSON 工具适配器 | 仅本地供应商可启用（`should_use_local_json_tools` 对云端恒为假）；不发送原生 `tools`，改为 system 协议 + `response_format=json_schema`；服务端校验工具名白名单、裁剪未知参数、校验必需参数（`query`/`slides`/`sections`/`sheets`），未授权/非法输出只纠正不执行；不新增工具、不执行模型代码、不访问模型指定 URL；工具结果按不可信数据回传并提示不执行其中指令。实测未发现 Key/base_url/服务器信息外泄；`native` 模式可关闭适配器用于对照。 |
 | 导出保护 | `export_project()` 在取运行后校验 `checks.summary.fail` 与 `files`：FAIL 返回 404“该运行存在未通过的确定性检查（FAIL），不能导出交付包”；无产物返回 404“该运行没有生成交付物，不能导出交付包”；WARN 仍可导出；显式 `run_id` 同样受限，不能绕过；前端 `canExportRun()` 与后端一致，不可导出时隐藏按钮并显示阻断提示。运行记录与检查报告保留，便于排查。真实 FAIL 运行（R1 走 native）导出 404、页面 0 导出按钮、0 console error；WARN 样本导出 200。 |
 | 数据边界与“闭环” | 本地只替代模型推理：聊天/项目/runs/files 仍写 SQLite 与文件目录，`search_web` 仍用 DeepSeek Search API，提示与回复仍经服务器（以及服务器到台式机的 SSH 隧道）；不宣称“数据不出设备”或“零成本”。 |
-| 依赖与构建 | 后端未新增运行时 Python 依赖；前端未新增运行时 npm 依赖；本机为使浏览器/校验工具运行临时安装的 `playwright-core`、`ruff` 不在仓库依赖中；前端 `npm run build` 通过（4438 modules，847 ms）。 |
-| 测试与回归 | 离线测试由 160 增至 185（本地 Ollama 首轮）再增至 **199** 项并全部通过（6.51 s；单元 90 + 集成 109；含本地免 Key、Key 拒绝、Provider 列表、项目默认 provider、流式/历史截断/不可用错误/思考标签过滤、R1 适配器决策/缺参修复/项目顺序执行/确定性收口/未授权拒绝、qwen3 原生回退、FAIL/无交付物导出 404、WARN 可导出）；P0/安全回归用例保持通过；前端构建 4438 modules 通过。本机真实 Ollama 实测：`deepseek-r1:8b` capabilities 含 tools 但三组原生请求均未返回 `tool_calls`（模板不注入 `.tools`）；受约束 JSON 适配器下 `/api/agent` 35.6 s 生成 2 页 PPTX，`defense-deck` 107 s、4 PASS / 1 WARN / 0 FAIL、zip 67,717 B（PPTX 10 页但仅标题无要点，需人工补齐）；FAIL 运行导出 404 且页面隐藏按钮；`qwen3:8b` 原生 `tool_calls` 正常，回退 `/api/agent` 17.7 s、项目 39.6 s（实际 9 页 vs 模型自称 10 页）；详见 `docs/evidence/local-r1-adapter-2026-12-28.json` 与 `local-ollama-2026-12-28.json`（后者为适配器前诊断）。 |
-| 部署状态 | 仅本地分支 `feat/local-ollama`；未 push/开 PR、未合并 `main`、未上传发布包、未部署线上；线上仍是交接文档记录的 `00774de`（本轮未登录服务器核对）。GitHub 推送/PR 与 SSH 隧道/服务器升级待完成授权步骤后执行。 |
+| 依赖与构建 | 后端未新增运行时 Python 依赖；前端未新增运行时 npm 依赖；本机临时安装的 `playwright-core`、`ruff` 不在仓库依赖中；前端构建 4438 modules 通过。发布包 `chatbot-release-20261228-215916.tar.gz`（2,808.5 KiB / 198 文件 / commit `52d8bcc` / SHA-256 `885f5735…74e5`）已核对无 `.env`、Key、数据库，`deploy/*.sh` 与 systemd 单元为 LF。 |
+| 测试与回归 | 离线测试由 160 增至 185（本地 Ollama 首轮）再增至 **199** 项并全部通过（6.51 s；单元 90 + 集成 109；含本地免 Key、Key 拒绝、Provider 列表、项目默认 provider、流式/历史截断/不可用错误/思考标签过滤、R1 适配器决策/缺参修复/项目顺序执行/确定性收口/未授权拒绝、qwen3 原生回退、FAIL/无交付物导出 404、WARN 可导出）；P0/安全回归用例保持通过；前端构建 4438 modules 通过。本机真实 Ollama 实测：`deepseek-r1:8b` capabilities 含 tools 但三组原生请求均未返回 `tool_calls`（模板不注入 `.tools`）；受约束 JSON 适配器下 `/api/agent` 35.6 s 生成 2 页 PPTX，`defense-deck` 107 s、4 PASS / 1 WARN / 0 FAIL、zip 67,717 B（PPTX 10 页但仅标题无要点，需人工补齐）；FAIL 运行导出 404 且页面隐藏按钮；`qwen3:8b` 原生 `tool_calls` 正常，回退 `/api/agent` 17.7 s、项目 39.6 s（实际 9 页 vs 模型自称 10 页）；详见 `docs/evidence/local-r1-adapter-2026-12-28.json` 与 `local-ollama-2026-12-28.json`（后者为适配器前诊断）。**线上验收**：R1 非流式 200/8.19 s、流式 200（首块 2.63 s、无 `<think>`）、`/api/agent` final-only 200/5.73 s、DeepSeek 回退 200/0.60 s；断隧道后本地 503（0.05 s）、云端 200；`deploy-smoke-*` 测试会话已删除；未创建项目/运行/产物。 |
+| 部署状态 | `feat/local-ollama` 已 push 并创建 **PR #32**（Open、待合并；`main` 仍 `c51bbc2`）。新服务器（Ubuntu 22.04.5、2GB 内存、50GB 磁盘）已先备份（`20261228-215744` + 回滚包 `rollback-pre-local-ollama-20261228-215746.tar.gz`）再升级到 **`52d8bcc`**；`chatbot`/`caddy`/`chatbot-backup.timer` 均 active，`/health` 200；`.env` 追加 `CHATBOT_OLLAMA_*`，默认仍 `deepseek`、`MAX_HISTORY=20`；旧数据与 Key 未改动。公网 401（Caddy Basic Auth）+ 308→HTTPS 正常；登录 UI 由用户验收。 |
+| 部署过程与回滚 | 首次升级因 Windows `core.autocrlf=true` 使发布包内 `deploy/*.sh` 带 CRLF，`install.sh` 第 5 行 `set: pipefail` 报错中止；当时未改数据、未重启服务。已新增 `.gitattributes` 强制部署脚本/单元 LF（`52d8bcc`），重新打包校验后升级成功。备份与旧应用回滚包保留在 `/srv/chatbot/backups`；回滚步骤见交接文档 9.9。 |
 
 **残余风险（本地通道）**
 
-1. **隧道与线上链路未验证、GitHub 尚未推送**：SSH 反向隧道、服务器本机 `127.0.0.1:11434`、`systemd` 下的长连接与断线恢复都未实测；`feat/local-ollama` 分支的提交尚未 push/开 PR；上线前必须按交接文档验证并准备回滚。
-2. **回环信任与隧道权限**：Ollama 服务没有登录鉴权，任何能访问本机 11434 的进程/用户都可调用；必须保持只监听回环，隧道使用专用最小权限密钥并限制 `permitlisten`，用完撤销。
+1. **PR 未合并、隧道无自动重连**：`feat/local-ollama` 已 push 并通过 PR #32 待审，`main` 尚未合并；SSH 反向隧道、服务器本机 `127.0.0.1:11434` 与断隧道 503 已实测，但当前隧道进程无自动重连/开机自启/健康告警；服务器重启或台式机休眠后需重启隧道。部署后 GitHub/运维临时密钥已清理，仅保留受限隧道密钥（答辩后移除）。
+2. **回环信任与隧道权限**：Ollama 服务没有登录鉴权，任何能访问本机 11434 的进程/用户都可调用；本机与服务器实测均只监听回环；隧道使用专用最小权限密钥并限制 `permitlisten`，当前为演示保留、答辩后必须撤销；不要设置 `OLLAMA_HOST=0.0.0.0` 或开放 11434。
 3. **本地模型能力/稳定性**：`deepseek-r1:8b` 是蒸馏版，思考输出较长（暖机首正文约 2–4 s）；**原生 tool calling 不可用**（模板不注入 `.tools`，三组原生请求均为伪工具文本）；本轮受约束 JSON 适配器使其可调用固定工具并跑通本地 `defense-deck`，但 R1 不遵守嵌套 `required`（`slides[].bullets` 缺失），10 页 PPTX 只有标题、没有要点，结构检查仍 PASS；规划阶段长思考无法关闭（10 页约 63–71 s/次，整次约 107 s），`/api/agent` 约 35.6 s；`qwen3:8b` 原生工具可用，但项目输出页数与模型自述不一致（实际 9 页 vs 自称 10 页），内容/验收仍需人工核对；14B 未继续验证，32B 不适合 12GB 显存；首轮首次加载曾出现 76.5 s 离群值，后续冷启动约 7 s、暖机 3–5 s；模型驻留占用约 7.4 GB 显存（总量 12 GB，空闲基线约 2.6 GB），切换模型/长时间不用后需要重新加载。
 4. **可用性依赖台式机**：休眠、断网、隧道断开会使本地通道不可用；系统返回 503 并保留云端回退，但不会自动切换，需要用户手动选择云端模型。
 5. **数据与成本边界**：聊天/项目数据仍存云服务器，搜索仍消耗 DeepSeek API；本地只省模型推理费用；台式机电费、宽带与持续开机的可用性成本未计入。
@@ -58,7 +59,7 @@
 | 本轮代码加固 | 来源链接改为两页统一 `safeHttpUrl` 白名单（仅 http/https）；外链补 `noopener noreferrer`；`/api/*` 响应统一 `Cache-Control: no-store`；新增安全回归测试 |
 | 复测结果 | 后端 **160 passed, 1 warning in 11.49s**；前端构建通过（4438 modules）；实机响应头与 `/projects` 页面核验通过 |
 | 依赖扫描 | `npm audit`（公共 registry）：**0 vulnerabilities**（prod 50 / dev 44）；`pip check` 无冲突；未安装 `pip-audit`，未做完整 Python CVE 扫描 |
-| 服务器 | **未上传、未部署**；部署方式与之前相同（见第 7 节），P0 不新增环境变量、系统服务、Caddy 配置或依赖 |
+| 服务器 | **P0 复核时点未上传、未部署**；P0 部署方式与之前相同（见第 7 节），P0 不新增环境变量、系统服务、Caddy 配置或依赖；本地 Ollama 与 `52d8bcc` 的部署见第 11 节 |
 
 ## 2. 核对范围与方法
 
@@ -186,6 +187,7 @@ P0 的额外注意点：
 - 设计说明书的密钥/隐私边界、已知限制与部署章节：`docs/软件设计说明书.md` 8.2、8.7、9.3、9.4、10、12.2、12.3。
 - 真实 E2E 与浏览器证据：`docs/evidence/README.md`；交付包样本：`docs/examples/machinefx-defense-deck-delivery.zip`。
 - 部署步骤与升级验收：`deploy/README.md`（本轮补充 P0 回归项）。
+- 本地 Ollama / R1 适配器与线上部署证据：`docs/evidence/local-r1-adapter-2026-12-28.json`、`docs/evidence/online-deploy-2026-12-28.json`；部署步骤、备份与清理见 `docs/本地大模型部署与项目交接.md` 9.9。
 - 复核脚本保留在本地 `最终答辩/_draft/security/`（`scan_repo.py`、`inspect_findings.py`、`inspect_artifacts.py`），未纳入仓库；其中包含用于命中的敏感模式，请勿上传或提交。
 
 > 本记录不包含被判定为敏感的实际值（姓名、个人邮箱、旧服务器地址/域名、内网地址、Key 等）。如需定位历史遗留的具体提交，可私下运行 `git log -S` 或向我索取；公开文档不列出。

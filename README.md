@@ -9,17 +9,17 @@
 - 多模型切换：DeepSeek / Kimi / 智谱 GLM / 通义千问 + 本地 Ollama 通过服务端配置接入，前端模型选择器切换；示例/生产模板默认仍为 DeepSeek，本机 `.env` 已按“本地优先”改为 `ollama`（未提交）；
   顶栏“API 密钥”按钮可在网页填写云端各家 Key（服务端保存、只写不回显、需管理员口令）；本地 Ollama 免 Key
 - P0 项目交付：`projects` / `runs` 新表、内置 `defense-deck@1.0.0` Skill、5 项确定性检查与 6 项未检查项、zip 交付包（`manifest.json`、`check-report.md`、`review-checklist.md`、交付物等）；**确定性检查 FAIL 或没有交付物时禁止导出（404，前端隐藏按钮并提示，WARN 仍可导出）**；真实 DeepSeek E2E 证据在 `docs/evidence/`
-- 本地 R1 适配器（本地分支，未上线）：`deepseek-r1:8b` 原生 tool calling 不可用（Ollama 0.40.26 模板不注入 tools），应用层用 `response_format=json_schema` 受约束 JSON 调用同一批固定工具，服务端校验白名单/裁剪参数/缺参修复；本地 `defense-deck` 约 107 s（PPTX 仅标题无要点，需人工补齐）；`qwen3:8b` 保留为原生工具回退
+- 本地 R1 适配器（已上线 `52d8bcc`，PR #32 待合并；2026-12-28 晚）：`deepseek-r1:8b` 原生 tool calling 不可用（Ollama 0.40.26 模板不注入 tools），应用层用 `response_format=json_schema` 受约束 JSON 调用同一批固定工具，服务端校验白名单/裁剪参数/缺参修复；本地 `defense-deck` 约 107 s（PPTX 仅标题无要点，需人工补齐）；`qwen3:8b` 保留为原生工具回退；线上经受限 SSH 反向隧道作为可选通道，默认供应商仍为 DeepSeek
   zip 交付包（`manifest.json`、`check-report.md`、`review-checklist.md`、交付物等）；真实 DeepSeek E2E 证据在 `docs/evidence/`
 
 ## 仓库与设计文档
 
 - GitHub 仓库：<https://github.com/txylearner/MachineFX>
 - 软件设计说明书（公开脱敏版）：[docs/软件设计说明书.md](docs/软件设计说明书.md)
-- P0 真实运行证据：[docs/evidence/README.md](docs/evidence/README.md)（E2E、浏览器记录与本地 R1 适配器证据；不含 Key/服务器地址）
+- P0 真实运行证据：[docs/evidence/README.md](docs/evidence/README.md)（E2E、浏览器记录、本地 R1 适配器与线上部署证据；不含 Key/服务器地址）
 - 真实交付包样本：[docs/examples/machinefx-defense-deck-delivery.zip](docs/examples/machinefx-defense-deck-delivery.zip)（10 页 PPT + 讲稿 + 检查报告 + 清单）
 - 安全与隐私复核：[docs/security-audit-2026-12-28.md](docs/security-audit-2026-12-28.md)（当前版本核对、历史元数据遗留、本地适配器/导出保护增量复核、残余风险）
-- 本地大模型（Ollama）部署与项目交接（**本地分支已实现并验证；R1 适配器、导出保护与本地默认配置已记录，未 push/未部署**）：[docs/本地大模型部署与项目交接.md](docs/本地大模型部署与项目交接.md)
+- 本地大模型（Ollama）部署与项目交接（**已 push、PR #32、部署线上 `52d8bcc`；反向隧道与本地 R1 已验证；记录见交接文档 9.9**）：[docs/本地大模型部署与项目交接.md](docs/本地大模型部署与项目交接.md)
 
 > 说明：当前版本（HEAD）与文档不包含真实服务器地址、域名、API Key、管理员口令或个人信息；部署用占位符与本地生成配置。Git 旧提交历史中的本机路径（已移除）与作者邮箱遗留、以及本轮安全加固见 [安全与隐私复核记录](docs/security-audit-2026-12-28.md)。
 
@@ -251,9 +251,9 @@ python -m pytest -q          # 199 条，全部离线（假模型 + 替身搜索
 | --- | --- |
 | `feat/agent-loop` | 后端：搜索仓库、Agent 循环、`/agent`、`/api` 别名、离线测试 |
 | `feat/vue-ui` | 前端：Router + Pinia + 三个视图 + Agent UI；后端托管 `frontend/dist` 与深链回退 |
-| `feat/local-ollama`（**待 push/PR**） | 本地 Ollama 供应商、R1 受约束 JSON 工具适配器、FAIL/无交付物导出保护、本地优先 `.env` 示例与 199 项测试；线上仍是 `00774de` |
+| `feat/local-ollama`（**已 push / PR #32 待合并**） | 本地 Ollama 供应商、R1 受约束 JSON 工具适配器、FAIL/无交付物导出保护、`install.sh` 追加 Ollama 默认项、`.gitattributes` 强制部署脚本 LF、199 项测试；**已部署线上 `52d8bcc`**；2026-12-28 晚备份后完成升级与隧道验收 |
 
-答辩前的 P0 直接提交在 `feat/multi-provider` 并推送到 `main`：性能采样 `d3f8983`、项目工作台 `c7c0eb0`、项目运行不写聊天会话的修复 `9cba372`；本 README、说明书、截图与证据随后续文档提交加入。`feat/local-ollama` 目前仅在本地，push 与 PR 待完成授权步骤（见交接文档 9.9）。
+答辩前的 P0 直接提交在 `feat/multi-provider` 并推送到 `main`：性能采样 `d3f8983`、项目工作台 `c7c0eb0`、项目运行不写聊天会话的修复 `9cba372`；本 README、说明书、截图与证据随后续文档提交加入。`feat/local-ollama` 已 push 并创建 PR #32（Open、待合并）；2026-12-28 晚已备份新服务器、升级到 `52d8bcc` 并完成反向隧道与 R1 聊天/流式/适配器验收（见交接文档 9.9 与 `docs/evidence/online-deploy-2026-12-28.json`）。
 
 ## 几个有意的取舍
 
