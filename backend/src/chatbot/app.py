@@ -82,6 +82,17 @@ def create_app(*, frontend_dir: Path | None = None) -> FastAPI:
     application.state.project_repository = None
     application.state.skill_service = None
 
+    @application.middleware("http")
+    async def no_store_api_responses(request: Request, call_next):
+        """接口响应（含项目详情、会话历史与交付包下载）禁止浏览器/代理缓存，
+
+        降低共享电脑与中间缓存泄露数据的风险；静态页面与 /assets 不受影响。
+        """
+        response = await call_next(request)
+        if request.url.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
     application.include_router(api_router)
     # 同一套接口再挂一份 /api 前缀：前端开发期走 Vite 代理 /api（不必 rewrite），
     # 生产期由同一个服务托管静态页，两种环境用同一个 base，减少一类联调错误。

@@ -34,7 +34,7 @@ function sizeLabel(size) {
       :href="file.download_url"
       :download="file.name"
       target="_blank"
-      rel="noopener"
+      rel="noopener noreferrer"
     >
       <span class="file-icon"><component :is="iconFor(file)" :size="16" /></span>
       <span class="file-main">

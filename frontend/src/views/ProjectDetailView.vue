@@ -390,7 +390,7 @@ function checkSummary(run) {
                       <ul class="sources">
                         <li v-for="(source, index) in run.sources" :key="index">
                           <template v-if="safeHttpUrl(source.url)">
-                            <a :href="safeHttpUrl(source.url)" target="_blank" rel="noopener">
+                            <a :href="safeHttpUrl(source.url)" target="_blank" rel="noopener noreferrer">
                               {{ source.title || source.url }}
                               <ExternalLink :size="11" />
                             </a>

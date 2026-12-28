@@ -1,6 +1,8 @@
 <script setup>
 import { Search } from 'lucide-vue-next'
 
+import { safeHttpUrl } from '@/utils/url'
+
 defineProps({
   steps: { type: Array, default: () => [] },
   sources: { type: Array, default: () => [] },
@@ -18,9 +20,12 @@ defineProps({
 
     <ul v-if="sources.length" class="sources">
       <li v-for="source in sources" :key="source.url">
-        <a :href="source.url" target="_blank" rel="noopener">
-          {{ source.title || source.url }}
-        </a>
+        <template v-if="safeHttpUrl(source.url)">
+          <a :href="safeHttpUrl(source.url)" target="_blank" rel="noopener noreferrer">
+            {{ source.title || source.url }}
+          </a>
+        </template>
+        <span v-else class="source-text">{{ source.title || source.url }}</span>
       </li>
     </ul>
   </section>
@@ -80,6 +85,14 @@ defineProps({
 
 .sources a:hover {
   text-decoration: underline;
+}
+
+.sources .source-text {
+  display: block;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @media (max-width: 640px) {

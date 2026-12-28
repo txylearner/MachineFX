@@ -119,6 +119,7 @@ def test_skill_catalog_and_project_validation(project_api) -> None:
     client, _ = project_api
     response = client.get("/api/skills")
     assert response.status_code == 200
+    assert response.headers.get("cache-control") == "no-store"
     skills = response.json()["skills"]
     assert len(skills) == 1
     assert skills[0]["id"] == "defense-deck"
@@ -233,6 +234,7 @@ def test_run_persists_checks_and_exports_delivery_package(project_api, tmp_path:
     exported = client.get(f"/api/projects/{project_id}/export")
     assert exported.status_code == 200
     assert exported.headers["content-type"].startswith("application/zip")
+    assert exported.headers.get("cache-control") == "no-store"
     assert "attachment" in exported.headers["content-disposition"]
     with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
         names = set(archive.namelist())
@@ -262,6 +264,39 @@ def test_run_persists_checks_and_exports_delivery_package(project_api, tmp_path:
         assert "| 占位符与待补充扫描 | PASS |" in check_report
     explicit = client.get(f"/api/projects/{project_id}/export?run_id={run['id']}")
     assert explicit.status_code == 200
+
+
+def test_export_foreign_run_and_invalid_inputs_are_rejected(project_api) -> None:
+    client, fake = project_api
+    first = client.post("/api/projects", json=_create_projects_payload(name="项目 A"))
+    second = client.post("/api/projects", json=_create_projects_payload(name="项目 B"))
+    assert first.status_code == 200 and second.status_code == 200
+    project_a, project_b = first.json()["id"], second.json()["id"]
+    _script_success(fake)
+    run = client.post(f"/api/projects/{project_a}/run", json={"message": "开始"}).json()
+    assert run["status"] == "succeeded"
+
+    own = client.get(f"/api/projects/{project_a}/export?run_id={run['id']}")
+    assert own.status_code == 200
+    assert own.headers.get("cache-control") == "no-store"
+    # run_id 必须属于当前项目；跨项目/不存在的运行一律 404，不能借导出读取别人的产物
+    foreign = client.get(f"/api/projects/{project_b}/export?run_id={run['id']}")
+    assert foreign.status_code == 404
+    assert client.get(f"/api/projects/{project_b}/export?run_id=missing").status_code == 404
+    assert client.get(f"/api/projects/{project_a}").headers.get("cache-control") == "no-store"
+
+    base = _create_projects_payload()
+    assert client.post("/api/projects", json={**base, "name": "x" * 61}).status_code == 422
+    assert client.post("/api/projects", json={**base, "goal": "x" * 201}).status_code == 422
+    assert client.post("/api/projects", json={**base, "acceptance": ["a"] * 6}).status_code == 422
+    assert client.post("/api/projects", json={**base, "acceptance": ["x" * 121]}).status_code == 400
+    assert client.post("/api/projects", json={**base, "material_ids": ["a", "b", "c", "d"]}).status_code == 422
+    assert client.post("/api/projects", json={**base, "skill_id": "../defense-deck"}).status_code == 400
+    assert client.post("/api/projects", json={**base, "default_provider": "openai"}).status_code == 400
+    assert client.post(f"/api/projects/{project_a}/run", json={"message": "x" * 2001}).status_code == 422
+    # 导出只按 run_id 查数据库（并校验归属），路径式参数不会触碰文件系统
+    assert client.get(f"/api/projects/{project_a}/export?run_id=..%2F..%2Fetc%2Fpasswd").status_code == 404
+    assert client.get(f"/api/projects/{project_a}/export?run_id=..%2F..%2Fetc%2Fpasswd").json()["detail"]
 
 
 def test_failed_run_is_recorded_but_not_exportable(project_api) -> None:
