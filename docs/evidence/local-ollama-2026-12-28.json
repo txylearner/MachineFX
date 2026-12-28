@@ -1,6 +1,6 @@
 {
   "date": "2026-12-28",
-  "scope": "本地 Ollama 接入（本地分支 feat/local-ollama）；未 push、未合并 main、未部署线上；线上仍为 00774de（据交接文档）",
+  "scope": "本地 Ollama 接入（本地分支 feat/local-ollama）；未 push、未合并 main、未部署线上；线上仍为 00774de（据交接文档）（适配器实现前诊断记录；后续结果见 local-r1-adapter-2026-12-28.json）",
   "environment": {
     "os": "Windows 11 专业版 10.0.26200",
     "cpu": "AMD Ryzen 5 9500F (6C/12T)",
@@ -370,5 +370,6 @@
     "deepseek-r1:14b 未拉取/未实测（按显存评估不推荐作为答辩唯一依赖）",
     "长会话稳定性、并发、2Mbps 公网、自动降级到云端",
     "完整离线隐私闭环不成立：数据仍存云服务器、search_web 仍用 DeepSeek Search API"
-  ]
+  ],
+  "note": "此文件记录 2026-12-28 晚适配器实现前的诊断状态（R1 原生 tool_calls 不可用、尚未实现本地项目交付）；后续已实现本地 R1 受约束 JSON 工具适配器并完成本地 defense-deck 运行，当前结果见 local-r1-adapter-2026-12-28.json。"
 }

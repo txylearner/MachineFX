@@ -28,6 +28,7 @@ ENV_NAMES = (
     "CHATBOT_OLLAMA_BASE_URL",
     "CHATBOT_OLLAMA_MODEL",
     "CHATBOT_OLLAMA_TIMEOUT",
+    "CHATBOT_OLLAMA_TOOL_MODE",
 )
 
 
@@ -88,6 +89,7 @@ def test_new_provider_defaults_and_default_provider_parsing(monkeypatch):
     assert settings.ollama_base_url == "http://127.0.0.1:11434/v1"
     assert settings.ollama_model == "deepseek-r1:8b"
     assert settings.ollama_timeout == 180.0
+    assert settings.ollama_tool_mode == "auto"
     assert "sk-kimi" not in str(settings)
     assert "sk-kimi" not in repr(settings)
 
@@ -117,3 +119,19 @@ def test_ollama_default_provider_and_settings_can_be_overridden(monkeypatch):
     assert settings.ollama_base_url == "http://127.0.0.1:19434/v1"
     assert settings.ollama_model == "qwen3:8b"
     assert settings.ollama_timeout == 120.0
+
+
+def test_ollama_tool_mode_override_and_validation(monkeypatch):
+    monkeypatch.setenv("CHATBOT_OLLAMA_TOOL_MODE", " JSON ")
+    assert get_settings().ollama_tool_mode == "json"
+    get_settings.cache_clear()
+
+    monkeypatch.setenv("CHATBOT_OLLAMA_TOOL_MODE", "native")
+    assert get_settings().ollama_tool_mode == "native"
+
+
+def test_invalid_ollama_tool_mode_raises(monkeypatch):
+    monkeypatch.setenv("CHATBOT_OLLAMA_TOOL_MODE", "unknown")
+
+    with pytest.raises(ValidationError):
+        get_settings()

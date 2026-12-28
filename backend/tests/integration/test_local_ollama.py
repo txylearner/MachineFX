@@ -160,9 +160,9 @@ def test_agent_history_is_trimmed(agent_api, fake_agent_client, monkeypatch) -> 
     get_settings.cache_clear()
     fake_agent_client.completions.responses.extend(
         [
-            completion(message(content="回答1")),
-            completion(message(content="回答2")),
-            completion(message(content="回答3")),
+            completion(message(content='{"action": "final", "answer": "回答1"}')),
+            completion(message(content='{"action": "final", "answer": "回答2"}')),
+            completion(message(content='{"action": "final", "answer": "回答3"}')),
         ]
     )
 
@@ -175,10 +175,90 @@ def test_agent_history_is_trimmed(agent_api, fake_agent_client, monkeypatch) -> 
 
     calls = fake_agent_client.completions.calls
     assert len(calls) == 3
-    # FakeAgentClient 保存的是同一个 conversation 列表的引用，run_agent 会继续追加
-    # 本轮 assistant 消息；这里只看请求发出时的前缀。
-    sent = calls[-1]["messages"][:-1]
+    sent = calls[-1]["messages"]
     assert [item["role"] for item in sent] == ["system", "user", "assistant", "user"]
+    assert "受约束 JSON" in sent[0]["content"]
     assert sent[1]["content"] == "问2"
     assert sent[2]["content"] == "回答2"
     assert sent[3]["content"] == "问3"
+    # 本地 deepseek-r1 走受约束 JSON 适配器：不发送原生 tools，改用 response_format
+    assert "tools" not in calls[-1]
+    assert calls[-1]["response_format"]["type"] == "json_schema"
+
+
+def test_local_agent_uses_constrained_json_tool_adapter(
+    agent_api, fake_agent_client, fake_search
+) -> None:
+    import json
+
+    from chatbot.repositories.search_repository import SearchResult
+    from tests.harness import completion, message
+
+    fake_search.results = [SearchResult("A", "https://a.example", "sa")]
+    fake_agent_client.completions.responses.extend(
+        [
+            completion(
+                message(
+                    content=json.dumps(
+                        {
+                            "action": "tool",
+                            "tool": "search_web",
+                            "arguments": {"query": "MachineFX 本地模型", "count": 1},
+                        },
+                        ensure_ascii=False,
+                    )
+                )
+            ),
+            completion(
+                message(
+                    content=json.dumps(
+                        {"action": "final", "answer": "根据搜索结果，MachineFX 支持本地 Ollama。"},
+                        ensure_ascii=False,
+                    )
+                )
+            ),
+        ]
+    )
+
+    response = agent_api.post(
+        "/agent",
+        json={
+            "session_id": "agent-json",
+            "message": "查一下 MachineFX 本地模型",
+            "provider": "ollama",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["reply"] == "根据搜索结果，MachineFX 支持本地 Ollama。"
+    assert data["steps"] == [{"type": "search", "query": "MachineFX 本地模型", "count": 1}]
+    assert [item["url"] for item in data["sources"]] == ["https://a.example"]
+    calls = fake_agent_client.completions.calls
+    assert len(calls) == 2
+    assert all("tools" not in call for call in calls)
+    assert calls[0]["response_format"]["type"] == "json_schema"
+    assert "受约束 JSON" in calls[0]["messages"][0]["content"]
+    assert fake_search.calls == [("MachineFX 本地模型", 1)]
+
+
+def test_qwen3_fallback_uses_native_tools(agent_api, fake_agent_client, monkeypatch) -> None:
+    from tests.harness import completion, message
+
+    monkeypatch.setenv("CHATBOT_OLLAMA_MODEL", "qwen3:8b")
+    get_settings.cache_clear()
+    fake_agent_client.completions.responses.append(
+        completion(message(content="qwen3 原生工具路径"))
+    )
+
+    response = agent_api.post(
+        "/agent",
+        json={"session_id": "agent-qwen", "message": "你好", "provider": "ollama"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["reply"] == "qwen3 原生工具路径"
+    call = fake_agent_client.completions.calls[0]
+    assert "tools" in call
+    assert "response_format" not in call
+    assert "受约束 JSON" not in call["messages"][0]["content"]

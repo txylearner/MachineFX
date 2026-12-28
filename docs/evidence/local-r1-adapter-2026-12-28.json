@@ -1,0 +1,169 @@
+{
+  "date": "2026-12-28",
+  "scope": "本地 R1 8B 受约束 JSON 工具适配器 + 导出保护 + 本地优先配置（本地分支 feat/local-ollama；未 push、未部署线上；线上仍为 00774de）",
+  "environment": {
+    "os": "Windows 11 专业版 10.0.26200",
+    "gpu": "NVIDIA GeForce RTX 5070 12GB (12227 MiB)",
+    "ram_gb": 16,
+    "ollama_version": "0.40.26",
+    "local_model": "deepseek-r1:8b (qwen3 8.2B / Q4_K_M / context runtime 16384)",
+    "fallback_tool_model": "qwen3:8b (ModelScope Qwen/Qwen3-8B-GGUF:Q4_K_M 本地别名)",
+    "python": "3.12.9",
+    "node": "24.18.0",
+    "vite": "8.3.8"
+  },
+  "local_env_changes": {
+    "note": "本地 backend/.env 是未提交的本地配置；示例/生产模板默认仍为 deepseek",
+    "default_provider": "ollama",
+    "api_key": "(blank; placeholder key removed so DeepSeek shows unavailable until a real key is configured)",
+    "ollama_model": "deepseek-r1:8b",
+    "ollama_tool_mode": "auto",
+    "max_history": 10,
+    "other_cloud_keys": "blank (offline tests use fake keys; no real cloud key was requested or used)"
+  },
+  "root_cause": {
+    "finding": "Ollama 0.40.26 的 deepseek-r1:8b 模板没有 .Tools / 可用工具注入（qwen3:8b 模板有 .Tools），因此 capabilities 虽含 tools，但 auto / 强制单函数 / 原生 /api/chat 三组真实请求均返回 tool_calls=null，只输出伪工具 JSON 或 Python 代码。",
+    "evidence": "r1-template.txt 无 .Tools 且无 tools 可用列表；qwen3-template.txt 有 .Tools 并在 system prompt 注入 <tools>；手动注入工具说明后 R1 可输出正确 JSON；response_format=json_schema 约束输出可用。"
+  },
+  "adapter_design": {
+    "mode": "仅本地 ollama 的 deepseek-r1（CHATBOT_OLLAMA_TOOL_MODE=auto 自动识别；json 可强制；native 可强制原生），云端与 qwen3 原生路径不变",
+    "mechanism": "response_format=json_schema 约束模型输出 JSON 工具调用；服务端校验工具白名单、按工具裁剪多余参数、执行固定工具，再把结果作为普通消息回传；不是原生 tool_calls",
+    "project_flow": "Skill 必需工具按声明顺序逐个用 tool-only schema 强制调用（create_pptx → create_docx）；全部成功后返回确定性文件清单说明，不再让 R1 编造总结；若达到轮数上限仍有缺失工具，则如实说明未生成",
+    "general_agent_flow": "决策 schema 选择 action=tool/final；若模型只给工具名未给参数，用 tool-only schema 补一次参数；参数/工具名不合法则只回纠正提示、不执行；超过轮数用剥离 JSON 协议的干净上下文收口",
+    "safety": "工具名白名单 + 服务端二次校验；仅执行现有 5 个固定工具；不执行模型代码；不访问模型给出的 URL；工具输出标明不可信；参数裁剪掉未声明字段；单轮 max_steps=5；对本地 planning 调用使用 temperature≤0.2、reasoning_effort=none、max_tokens 3072（general）/8192（project）"
+  },
+  "real_agent_test": {
+    "endpoint": "POST /api/agent provider=ollama (R1 8B)",
+    "request": "请调用 create_pptx 生成 2 页测试 PPT（MachineFX R1 适配器测试）",
+    "http": 200,
+    "elapsed_ms": 35608,
+    "files": [
+      {
+        "name": "MachineFX R1 适配器测试.pptx",
+        "size": 29214
+      }
+    ],
+    "reply_head": "已生成演示文稿《MachineFX R1 适配器测试.pptx》，包含两页：封面页（标题：MachineFX R1 适配器测试）和测试页（标题：测试，要点：R1 受约束 JSON 工具适配器）。",
+    "steps": [],
+    "sources": 0
+  },
+  "real_project_e2e": {
+    "note": "隔离服务 127.0.0.1:8010、独立 SQLite/文件目录、本地 .env 默认 ollama、CHATBOT_OLLAMA_MODEL=deepseek-r1:8b",
+    "materials": [
+      "MachineFX项目简介.md (811 B)",
+      "答辩要求.md (477 B)"
+    ],
+    "injected": "2/2 篇、690 字、0 篇截断",
+    "run_status": "succeeded",
+    "provider": "ollama",
+    "model": "deepseek-r1:8b",
+    "client_elapsed_ms": 107143,
+    "server_elapsed_ms": 107104,
+    "reply": "已生成交付物：《MachineFX 项目答辩.pptx》、《逐页讲稿与预判问答.docx》（共 2 个）。请查看文件卡片下载，并人工核对确定性检查与未检查项。",
+    "files": [
+      {
+        "name": "MachineFX 项目答辩.pptx",
+        "bytes": 36313,
+        "actual_slides": 10,
+        "quality_note": "10 页结构与主题关键词通过；但 R1 实际只给出每页标题（+默认副标题 MachineFX 多模型 Agent），未生成 bullets 要点；schema 嵌套 required=bullets 未被 Ollama 严格约束，适配器未强制该质量项"
+      },
+      {
+        "name": "逐页讲稿与预判问答.docx",
+        "bytes": 38175,
+        "paragraphs": 36,
+        "quality_note": "DOCX 含逐页讲稿内容与 9 处“待补充”标记"
+      }
+    ],
+    "checks": {
+      "summary": {
+        "pass": 4,
+        "warn": 1,
+        "fail": 0
+      },
+      "items": [
+        "交付物可读取 PASS（2 个产物均可回读；PPTX 10 页，讲稿 DOCX 已生成）",
+        "答辩 PPT 结构 PASS（10 页；4 个关键主题均有命中）",
+        "占位符与待补充扫描 WARN（9 处，位于 DOCX）",
+        "产物与工具预算 PASS（产物 2；搜索步骤 0；白名单 create_pptx/create_docx）",
+        "项目资料使用 PASS（注入 2/2 篇、690 字、0 截断）"
+      ],
+      "not_checked_count": 6
+    },
+    "export": {
+      "http": 200,
+      "content_type": "application/zip",
+      "bytes": 67717,
+      "entries": [
+        "README.md",
+        "manifest.json",
+        "check-report.md",
+        "sources.md",
+        "review-checklist.md",
+        "deliverables/artifact-01.pptx",
+        "deliverables/artifact-02.docx"
+      ],
+      "manifest_provider": "ollama",
+      "manifest_model": "deepseek-r1:8b"
+    },
+    "sessions_overview_after_run": {
+      "sessions": []
+    },
+    "timing_note": "单次实测约 107 s；R1 的 10 页 PPT 工具规划约 63–71 s/次（completion_tokens 约 6.1k–6.8k，主要耗时在思考），慢于 qwen3:8b 的 39.6 s；演示前需预热并预留等待"
+  },
+  "export_guard": {
+    "api_rule": "项目导出现在要求运行成功、检查存在且 summary.fail=0、且 files 非空；WARN 仍可导出。前端对 FAIL/无交付物运行不渲染导出按钮并显示原因。",
+    "fail_case": {
+      "how": "隔离服务用 CHATBOT_OLLAMA_TOOL_MODE=native 让 R1 走原生 tools（实测无 tool_calls）",
+      "run": {
+        "status": "succeeded",
+        "files": 0,
+        "checks": {
+          "pass": 1,
+          "warn": 2,
+          "fail": 2
+        },
+        "elapsed_ms": 7785
+      },
+      "api_export": {
+        "http": 404,
+        "detail": "该运行存在未通过的确定性检查（FAIL），不能导出交付包"
+      },
+      "ui_check": {
+        "blocked_hint_visible": true,
+        "fail_pill_visible": true,
+        "export_buttons": 0,
+        "console_errors": [],
+        "screenshot": "docs/images/ui-project-export-blocked.png"
+      }
+    },
+    "warn_case": "测试 test_export_allowed_when_only_warn_checks：4 PASS / 1 WARN / 0 FAIL 运行仍可导出 zip，且包含两个交付物"
+  },
+  "qwen3_fallback": {
+    "note": "CHATBOT_OLLAMA_MODEL=qwen3:8b 时 auto 模式走原生 tools；实测 /api/agent 17.7 s（含模型切换加载）生成 Qwen3 回退模型测试.pptx 29,241 B；此前项目 E2E 39.6 s，4 PASS/1 WARN/0 FAIL（PPTX 实读 9 页、模型自称 10 页）。作为备用工具模型保留。"
+  },
+  "default_local_ui": {
+    "providers": "default_provider=ollama；deepseek/kimi/glm/qwen 未配置（本地 .env 占位 Key 已清空）；ollama 本地项 available=true、is_default=true、requires_key=false",
+    "browser": "Edge headless：打开 /chat 默认即本地 Ollama · deepseek-r1:8b，无需手动切换；发送“用三句话介绍你自己”完成 4,464 ms；错误条 0；无 <think>；console/page error 0",
+    "screenshot": "docs/images/ui-local-r1-adapter-chat.png"
+  },
+  "tests_and_build": {
+    "pytest": "199 passed, 1 warning in 6.51s (unit 90 + integration 109; +14 tests since 185)",
+    "new_test_groups": [
+      "test_local_tool_adapter.py：必需工具顺序/参数裁剪/通用决策/拒绝未授权工具/非法 JSON 与失败重试/缺失参数修复/schema 选择",
+      "test_local_ollama.py：R1 /agent 走 JSON 适配器（无原生 tools）；qwen3 fallback 走原生 tools；历史截断",
+      "test_projects_api.py：项目默认 ollama 的 R1 适配器全链路；FAIL/无交付物禁止导出；WARN 仍可导出",
+      "test_config.py：ollama_tool_mode 默认/覆盖/非法值；test_local_tool_adapter 还覆盖 local tool mode 选择"
+    ],
+    "frontend_build": "passed: 4438 modules, built in 847 ms (Vite 8.3.8)",
+    "ruff": "changed files clean except pre-existing B008 Depends pattern in api/providers.py and pre-existing E501/F401/SIM105 in project_service / test_projects_api"
+  },
+  "limitations": [
+    "适配器是应用层受约束 JSON 方案，不是 R1 原生 tool calling；根因是 Ollama 0.40.26 deepseek-r1:8b 模板未注入 tools，原生能力仍未修复",
+    "R1 工具规划慢：项目 E2E 107 s；10 页 PPT 调用每次 ~63–71 s；R1 仍返回较长 reasoning，reasoning_effort=none 只缩短、未关闭思考",
+    "R1 生成的 PPTX 10 页只有标题/默认副标题，没有要点 bullets；确定性检查因只查标题关键词而 PASS；内容质量需人工补写，或使用 qwen3:8b 回退（更快、带要点）",
+    "WARN 9 处“待补充”与检查不验证事实真伪；4 PASS/1 WARN/0 FAIL 不等于内容充分",
+    "PPTX 实际页数/内容可能与模型自述不一致（qwen3 样本实读 9 页 vs 自称 10 页；R1 本次实读 10 页）",
+    "本地还没有真实云端 Key，本地云端回退尚未用真实调用验证；离线测试覆盖云端路径",
+    "GitHub 推送/PR 与云服务器部署、SSH 隧道尚未执行（等待授权/连接信息）；线上仍为 00774de"
+  ]
+}

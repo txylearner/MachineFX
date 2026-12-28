@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     ollama_model: str = "deepseek-r1:8b"
     # R1 蒸馏版思考较长，Agent 还是非流式整包返回；单独给本地模型更宽的超时
     ollama_timeout: float = Field(default=180.0, gt=0)
+    # 工具调用模式：auto=deepseek-r1 走受约束 JSON 适配器、其它模型用原生 tools；
+    # json=强制适配器；native=强制原生
+    ollama_tool_mode: str = "auto"
 
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     # 带入模型的历史轮数上限（当前轮提问不计；0 轮=不带上文）
@@ -90,6 +93,15 @@ class Settings(BaseSettings):
             value = value.strip().lower()
         if value not in PROVIDER_IDS:
             raise ValueError("default_provider 必须是 " + " / ".join(PROVIDER_IDS) + " 之一")
+        return value
+
+    @field_validator("ollama_tool_mode", mode="before")
+    @classmethod
+    def _normalize_ollama_tool_mode(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip().lower()
+        if value not in ("auto", "json", "native"):
+            raise ValueError("ollama_tool_mode 必须是 auto / json / native 之一")
         return value
 
     @property

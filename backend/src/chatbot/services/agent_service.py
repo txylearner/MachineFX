@@ -21,7 +21,12 @@ from ..core.exceptions import (
     ServiceUnavailableError,
 )
 from ..core.prompts import AGENT_SYSTEM_PROMPT
-from ..llm.chat import create_client, describe_model_error, strip_think_tags
+from ..llm.chat import (
+    create_client,
+    describe_model_error,
+    should_use_local_json_tools,
+    strip_think_tags,
+)
 from ..llm.history import trim_history
 from ..llm.providers import Provider, resolve_model, resolve_provider
 from ..llm.tools import ARTIFACT_TOOLS, tool_specs_for
@@ -179,6 +184,7 @@ class AgentService:
             tools=tools,
             artifacts=artifacts,
             allowed_tools=allowed_tools,
+            json_tool_adapter=should_use_local_json_tools(provider, self._settings),
         )
 
     def _default_search(self) -> SearchRepository:

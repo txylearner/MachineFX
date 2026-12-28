@@ -56,6 +56,24 @@ def create_client(provider: Provider, settings: Settings) -> OpenAI:
     return OpenAI(**options)
 
 
+def should_use_local_json_tools(provider: Provider, settings: Settings) -> bool:
+    """本地 R1 原生 tool_calls 不可用：按配置选择受约束 JSON 工具适配器。
+
+    auto：仅在本地 deepseek-r1 模型上启用（Ollama 0.40.26 的该模型模板不注入 tools，
+    实测三组请求均无 tool_calls）；qwen3 等其它本地模型仍走原生 tools；
+    json：强制本地适配器；native：强制原生 tools（仅用于对比/调试）。
+    云端供应商始终返回 False，行为不变。
+    """
+    if provider.id not in LOCAL_PROVIDER_IDS:
+        return False
+    mode = (settings.ollama_tool_mode or "auto").strip().lower()
+    if mode == "json":
+        return True
+    if mode == "native":
+        return False
+    return "deepseek-r1" in provider.model.lower()
+
+
 def ensure_local_model_ready(provider: Provider, settings: Settings) -> None:
     """流式请求开始前检查本地模型是否就绪，避免先回 200 再中断。
 

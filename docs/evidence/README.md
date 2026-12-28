@@ -2,7 +2,7 @@
 
 本目录记录答辩前 P0「项目交付工作台」的一次真实端到端运行与浏览器走查，供离线复查。全部数据来自本机隔离环境（`127.0.0.1:18768`，独立 SQLite 与文件目录），**未访问线上服务器**，不包含真实 API Key、管理员口令、服务器地址或个人信息。
 
-> 2026-12-28 晚新增 `local-ollama-2026-12-28.json`：本地 Ollama 0.40.26（RTX 5070 12GB / 16GB RAM）的模型、速度、显存、思考字段、tool calling（`deepseek-r1:8b` 未返回 `tool_calls`；`qwen3:8b` 真实返回）、MachineFX 本地流式/界面检查与一次 `defense-deck` 本地运行（4 PASS / 1 WARN / 0 FAIL）。未部署线上；本目录其余 P0 证据保持原样。
+> 2026-12-28 晚新增两份本地证据：`local-ollama-2026-12-28.json` 记录适配器实现前的诊断（模型速度/显存/思考字段；R1 原生 tool calling 不可用）；`local-r1-adapter-2026-12-28.json` 记录当前实现：本地 R1 受约束 JSON 工具适配器、真实 `/api/agent` 与 `defense-deck` 运行、FAIL/无交付物导出保护、qwen3 回退与本地默认配置。未部署线上；本目录其余 P0 证据保持原样。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -10,7 +10,8 @@
 | `p0-ui-2026-12-28.json` | Edge headless + playwright-core 对真实 `/projects`、新建弹窗、`/projects/:id` 的断言：检查摘要、导出 href、6 项未检查项、控制台/页面/HTTP 错误计数（均为 0）与 4 张截图记录 |
 | `../examples/machinefx-defense-deck-delivery.zip` | 同一次真实运行导出的交付包样本（71,121 B，7 个条目），可解压复查 |
 | `../images/ui-project-*.png` | 同一隔离环境下的 4 张真实项目页截图（1440×900，浅色主题） |
-| `local-ollama-2026-12-28.json` | 本地 Ollama 接入实测：硬件/Ollama 版本与监听、`deepseek-r1:8b` 与 `qwen3:8b` 的速度/显存/capabilities、思考字段、R1 工具调用失败与 qwen3 成功、MachineFX 本地流式与界面断言、本地 `defense-deck` 运行与交付包（68,430 B） |
+| `local-ollama-2026-12-28.json` | 适配器实现前诊断：硬件/Ollama 版本与监听、`deepseek-r1:8b` 与 `qwen3:8b` 的速度/显存/capabilities、思考字段、R1 原生工具调用失败与 qwen3 成功、本地流式与界面断言、qwen3 本地 `defense-deck` 运行（68,430 B） |
+| `local-r1-adapter-2026-12-28.json` | 当前实现：R1 受约束 JSON 工具适配器根因/设计、真实 `/api/agent`（35.6 s，1 个 PPTX）、本地 R1 `defense-deck`（107 s，4 PASS / 1 WARN / 0 FAIL，zip 67,717 B）、FAIL/无交付物导出 404 与 UI 拦截、qwen3 原生回退、本地默认 ollama 与测试（199 passed） |
 
 ## 关键结果
 
@@ -43,9 +44,11 @@
 
 ## 本地 Ollama 证据摘要（2026-12-28 晚，未上线）
 
-- **模型**：`deepseek-r1:8b`（Ollama 0.40.26：qwen3 架构、8.2B、Q4_K_M，capabilities 含 tools/thinking/completion）与 `qwen3:8b`（ModelScope `Qwen/Qwen3-8B-GGUF:Q4_K_M` 拉取后本地别名，capabilities 含 tools/thinking/completion）。
-- **R1 速度/显存**：冷启动（stop 后重载）CLI 7.29 s，其中加载 4.22 s；暖机 CLI 2.95 s（289 tokens，eval rate 99.34 tok/s）；warm 流式总耗时 3.0–5.0 s、首个正文分片 2.0–3.9 s（此前为 `reasoning` 思考字段）；加载后显存占用约 9,977–10,085 MiB / 12,227 MiB，空闲基线约 2,624 MiB，`ollama ps` 显示 7.5 GB / 100% GPU / context 16384。
-- **工具调用**：`deepseek-r1:8b` 三组真实请求（auto、强制单函数、原生 `/api/chat`）均**未返回 `tool_calls`**，而是输出伪 JSON / Python 代码；MachineFX `/api/agent` 返回 HTTP 200 但 `steps=[]`、`files=[]`，不能当交付成功。`qwen3:8b` 的 auto 与强制单函数请求均返回合法 `tool_calls`（`create_pptx`）。
-- **本地项目**：设 `CHATBOT_OLLAMA_MODEL=qwen3:8b` 并在隔离服务（`127.0.0.1:8010`）创建 `default_provider=ollama` 的 `defense-deck` 项目：运行 39.6 s，生成 PPTX（回读 9 页；模型自称 10 页）与讲稿 DOCX，检查 4 PASS / 1 WARN / 0 FAIL（WARN 为 5 处待补充），导出 zip 68,430 B / 7 条目，不写聊天会话。**模型自称页数与实际页数不一致，项目验收若锁定 10 页仍需人工核对**。
-- **MachineFX**：`/api/providers` 本地项免 Key、不泄露 base_url；本地流式首字节 2.84 s、总 3.49 s（69 分片、无 `<think>`）；Edge 无头浏览器完成 2.83 s、无 console/page error；Key 弹窗本地行 0 个输入框、4 个云端密码框。
-- **未验证**：SSH 隧道、服务器→台式机真实链路、14B、并发/长稳、自动降级、线上部署。详见 `local-ollama-2026-12-28.json` 与 `docs/本地大模型部署与项目交接.md` 第 9 节。
+- **当前实现**：Ollama 0.40.26 的 `deepseek-r1:8b` 模板不注入 `.Tools`，原生 `tool_calls` 实测不可用；已实现本地 R1 **受约束 JSON 工具适配器**（`response_format=json_schema` + 服务端白名单/参数裁剪/固定工具执行，不是原生 tool calling）。`CHATBOT_OLLAMA_TOOL_MODE=auto` 时 R1 走适配器，`qwen3:8b` 等仍走原生 tools。
+- **R1 真实 `/api/agent`**：2 页测试 PPT 请求 35.6 s 完成，生成 `MachineFX R1 适配器测试.pptx`（29,214 B），reply 正确，无伪工具文本。
+- **R1 本地 `defense-deck`**：隔离环境（`127.0.0.1:8010`）107.1 s；生成 PPTX 36,313 B（10 页）与讲稿 DOCX 38,175 B；检查 **4 PASS / 1 WARN / 0 FAIL**（WARN 为 DOCX 中 9 处“待补充”）；导出 zip 67,717 B / 7 条目；不写聊天会话。**质量限制**：R1 的 PPTX 只给出每页标题与默认副标题，没有要点 bullets；结构检查因只看标题关键词而 PASS，需人工补充或改用 `qwen3:8b` 回退。
+- **导出保护**：存在 FAIL 或没有交付物的运行，导出接口返回 404，前端不渲染导出按钮并显示原因；仅 WARN 的运行（4 PASS / 1 WARN / 0 FAIL）仍可导出。实测失败运行（`TOOL_MODE=native`）checks 1 PASS / 2 WARN / 2 FAIL → 导出 404，页面无导出按钮、0 console error。
+- **qwen3:8b 回退**：保留为备用工具模型；`CHATBOT_OLLAMA_MODEL=qwen3:8b` 走原生 tools，实测 `/api/agent` 17.7 s 生成 PPTX（29,241 B）；此前项目 E2E 39.6 s、4 PASS / 1 WARN / 0 FAIL（实读 9 页 vs 模型自称 10 页）。
+- **本地默认配置**：本地 `.env` 已改为 `CHATBOT_DEFAULT_PROVIDER=ollama`、清空占位 DeepSeek Key、`CHATBOT_MAX_HISTORY=10`、`CHATBOT_OLLAMA_TOOL_MODE=auto`；浏览器打开 `/chat` 默认即“本地 Ollama · deepseek-r1:8b”，普通流式聊天 4.46 s 完成、0 错误。示例/生产模板默认仍为 DeepSeek。
+- **测试/构建**：**199 passed, 1 warning in 6.51 s**（单元 90 + 集成 109；本地 R1 适配相关新增 14 项）；前端构建 4438 modules、约 0.85 s。
+- **未验证**：GitHub push/PR、SSH 反向隧道、云服务器部署与线上回滚、本地真实云端 Key 回退、R1 内容质量/长稳；详见 `local-r1-adapter-2026-12-28.json` 与交接文档第 9 节。
