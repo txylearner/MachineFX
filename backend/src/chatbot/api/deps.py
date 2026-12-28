@@ -14,6 +14,7 @@ from ..core.config import get_settings
 from ..llm.key_store import FileProviderKeyStore
 from ..llm.providers import resolve_provider
 from ..repositories.file_repository import SQLiteFileRepository
+from ..repositories.project_repository import SQLiteProjectRepository
 from ..repositories.search_repository import (
     DeepSeekSearchRepository,
     SearchRepository,
@@ -22,6 +23,8 @@ from ..repositories.session_repository import SessionRepository
 from ..services.agent_service import AgentService
 from ..services.chat_service import ChatService
 from ..services.file_service import FileService
+from ..services.project_service import ProjectService
+from ..services.skill_service import SkillService
 from ..services.study_service import StudyService
 
 
@@ -132,3 +135,30 @@ def get_agent_service(
         provider_keys=provider_keys,
         files=files,
     )
+
+
+def get_project_repository(request: Request) -> SQLiteProjectRepository:
+    """项目/运行记录仓库；lifespan 已初始化，直接调用时兜底创建。"""
+    repository = getattr(request.app.state, "project_repository", None)
+    if repository is None:
+        repository = SQLiteProjectRepository(get_settings().db_path)
+        request.app.state.project_repository = repository
+    return repository
+
+
+def get_skill_service(request: Request) -> SkillService:
+    """内置 Skill 目录服务；启动时加载并校验，失败会显式报错。"""
+    service = getattr(request.app.state, "skill_service", None)
+    if service is None:
+        service = SkillService()
+        request.app.state.skill_service = service
+    return service
+
+
+def get_project_service(
+    projects: SQLiteProjectRepository = Depends(get_project_repository),
+    files: FileService = Depends(get_file_service),
+    skills: SkillService = Depends(get_skill_service),
+    agent: AgentService = Depends(get_agent_service),
+) -> ProjectService:
+    return ProjectService(projects, files, skills, agent, get_settings())

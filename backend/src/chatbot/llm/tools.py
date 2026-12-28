@@ -187,3 +187,19 @@ TOOLS: list[dict[str, object]] = [
     CREATE_PDF_TOOL,
     CREATE_XLSX_TOOL,
 ]
+
+# ---- 工具名索引：Skill 只能在这 5 个内置工具里收窄允许集合 ----
+TOOL_BY_NAME: dict[str, dict[str, object]] = {
+    str(tool["function"]["name"]): tool  # type: ignore[index]
+    for tool in TOOLS
+}
+ALL_TOOL_NAMES: tuple[str, ...] = tuple(TOOL_BY_NAME)
+
+
+def tool_specs_for(
+    names: list[str] | tuple[str, ...] | None = None,
+) -> list[dict[str, object]]:
+    """按允许的工具名筛选 schema；None 表示保持现状的全部工具。"""
+    if names is None:
+        return list(TOOLS)
+    return [TOOL_BY_NAME[name] for name in names if name in TOOL_BY_NAME]

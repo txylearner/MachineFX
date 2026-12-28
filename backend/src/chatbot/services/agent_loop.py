@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -48,6 +49,7 @@ def run_agent(
     max_steps: int = 5,
     tools: list[dict[str, object]] | None = None,
     artifacts: Any | None = None,
+    allowed_tools: Collection[str] | None = None,
 ) -> AgentRun:
     """跑完整个工具循环，返回最终回答与过程记录。"""
     conversation: list[dict[str, Any]] = list(messages)
@@ -55,6 +57,16 @@ def run_agent(
     sources: dict[str, dict[str, str]] = {}
     files: list[dict[str, Any]] = []
     tool_spec = TOOLS if tools is None else tools
+    allowed = None if allowed_tools is None else set(allowed_tools)
+
+    if not tool_spec:
+        # 技能不允许任何工具时：只调用一次模型，不传 tools（部分供应商拒绝空数组）
+        response = client.chat.completions.create(
+            model=model,
+            messages=conversation,
+            temperature=temperature,
+        )
+        return AgentRun(reply=_content(response.choices[0].message))
 
     for _ in range(max(1, max_steps)):
         response = client.chat.completions.create(
@@ -77,7 +89,7 @@ def run_agent(
             )
 
         for call in calls:
-            content, step, found, artifact = _run_tool(call, search, artifacts)
+            content, step, found, artifact = _run_tool(call, search, artifacts, allowed)
             if step is not None:
                 steps.append(step)
             if artifact is not None:
@@ -104,12 +116,19 @@ def run_agent(
 
 
 def _run_tool(
-    call: Any, search: SearchRepository, artifacts: Any | None
+    call: Any,
+    search: SearchRepository,
+    artifacts: Any | None,
+    allowed_tools: set[str] | None = None,
 ) -> tuple[str, dict[str, Any] | None, list[SearchResult], dict[str, Any] | None]:
     """执行一个 tool_call，返回（回传 JSON、步骤、搜索来源、生成的文件）。"""
     function = getattr(call, "function", None)
     name = getattr(function, "name", "")
     args = _parse_args(getattr(function, "arguments", ""))
+
+    if allowed_tools is not None and name not in allowed_tools:
+        # 服务端硬边界：模型即使伪造未授权的工具名，也不会被执行
+        return _dump({"error": f"工具未授权：{name}"}), None, [], None
 
     if name == SEARCH_WEB:
         query = str(args.get("query") or "").strip()

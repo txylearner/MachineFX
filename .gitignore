@@ -15,6 +15,7 @@ ENV/
 
 # Test / tooling
 .pytest_cache/
+pytest-of-*/
 .mypy_cache/
 .ruff_cache/
 .coverage

@@ -26,6 +26,13 @@ const showKeys = ref(false)
           <div class="nav-links">
             <router-link to="/chat" class="nav-link" active-class="active">聊天</router-link>
             <router-link to="/about" class="nav-link" active-class="active">会话</router-link>
+            <router-link
+              to="/projects"
+              class="nav-link"
+              :class="{ active: $route.path === '/projects' || $route.path.startsWith('/projects/') }"
+            >
+              项目
+            </router-link>
           </div>
 
           <span class="nav-spacer" />
@@ -88,6 +95,7 @@ html[data-theme='light'] .topnav {
 .brand {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 9px;
   color: var(--text);
   text-decoration: none;
@@ -112,6 +120,7 @@ html[data-theme='light'] .topnav {
 
 .nav-links {
   display: flex;
+  flex: 0 0 auto;
   gap: 4px;
   margin-left: 6px;
 }
@@ -120,6 +129,7 @@ html[data-theme='light'] .topnav {
   padding: 6px 12px;
   border-radius: 9px;
   font-size: 12.5px;
+  white-space: nowrap;
   color: var(--text-2);
   text-decoration: none;
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -178,13 +188,30 @@ html[data-theme='light'] .topnav {
   }
   .topnav {
     padding: 0 12px;
-    gap: 8px;
+    gap: 6px;
+  }
+  .nav-links {
+    margin-left: 0;
+    gap: 0;
+  }
+  .nav-link {
+    padding: 6px 8px;
   }
   .key-entry {
     padding: 0 9px;
   }
   .key-entry span {
     display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .brand-text {
+    display: none;
+  }
+  .nav-link {
+    padding: 6px 7px;
+    font-size: 12px;
   }
 }
 </style>

@@ -80,6 +80,36 @@ class ServiceUnavailableError(ChatbotError):
     status_code = 503
 
 
+class ProjectNotFoundError(ChatbotError):
+    """项目不存在。"""
+
+    status_code = 404
+
+
+class ProjectArchivedError(ChatbotError):
+    """项目已归档，不能新建运行。"""
+
+    status_code = 409
+
+
+class ProjectValidationError(ChatbotError):
+    """项目字段、技能或资料不合法。"""
+
+    status_code = 400
+
+
+class UnsupportedSkillError(ChatbotError):
+    """Skill 不存在或版本不可用。"""
+
+    status_code = 400
+
+
+class DeliveryNotAvailableError(ChatbotError):
+    """没有可导出的成功运行。"""
+
+    status_code = 404
+
+
 class SearchError(Exception):
     """搜索数据源失败。
 

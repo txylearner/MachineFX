@@ -45,6 +45,12 @@ export async function request(path, options = {}) {
 
 const encode = (value) => encodeURIComponent(value)
 
+/** GET /api/projects/{id}/export?run_id=...：给 <a href> 直接下载 zip 交付包。 */
+export function projectExportUrl(projectId, runId) {
+  const query = runId ? `?run_id=${encodeURIComponent(runId)}` : ''
+  return `${BASE}/projects/${encodeURIComponent(projectId)}/export${query}`
+}
+
 export const api = {
   health: () => request('/health'),
 
@@ -62,6 +68,18 @@ export const api = {
 
   /** GET /api/providers -> 可选模型供应商、默认供应商与可用状态（不含任何密钥） */
   listProviders: () => request('/providers'),
+
+  /** 项目工作台：Skill 目录、项目列表/创建/详情、运行与导出。 */
+  listSkills: () => request('/skills'),
+  listProjects: () => request('/projects'),
+  createProject: (payload) =>
+    request('/projects', { method: 'POST', body: JSON.stringify(payload) }),
+  getProject: (projectId) => request(`/projects/${encode(projectId)}`),
+  runProject: (projectId, message) =>
+    request(`/projects/${encode(projectId)}/run`, {
+      method: 'POST',
+      body: JSON.stringify({ message: message || null }),
+    }),
 
   /** POST /api/files：multipart 上传附件（txt / md / docx） */
   uploadFile: async (file) => {

@@ -24,6 +24,7 @@ from ..core.exceptions import (
 from ..core.prompts import AGENT_SYSTEM_PROMPT
 from ..llm.chat import create_client
 from ..llm.providers import Provider, resolve_model, resolve_provider
+from ..llm.tools import ARTIFACT_TOOLS, tool_specs_for
 from ..repositories.search_repository import DeepSeekSearchRepository, SearchRepository
 from ..repositories.session_repository import SessionRepository
 from .agent_loop import AgentRun, run_agent
@@ -39,6 +40,8 @@ class AgentResult:
     sources: list[dict[str, str]] = field(default_factory=list)
     files: list[dict[str, Any]] = field(default_factory=list)
     elapsed_ms: int = 0
+    provider_id: str = ""
+    model: str = ""
 
 
 class AgentService:
@@ -66,6 +69,8 @@ class AgentService:
         message: str,
         provider_id: str | None = None,
         attachment_ids: list[str] | None = None,
+        system_prompt: str | None = None,
+        allowed_tools: list[str] | None = None,
     ) -> AgentResult:
         started = time.perf_counter()
         session_id, message = self._clean(session_id, message)
@@ -85,13 +90,21 @@ class AgentService:
             attachment_text, upload_ids = self._files.attachment_context(attachment_ids)
 
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": AGENT_SYSTEM_PROMPT},
+            {
+                "role": "system",
+                "content": AGENT_SYSTEM_PROMPT if system_prompt is None else system_prompt,
+            },
             *self._repository.history_for_model(session_id),
             {"role": "user", "content": message + attachment_text},
         ]
 
         try:
-            run = self._run_loop(messages, provider=provider, client=client)
+            run = self._run_loop(
+                messages,
+                provider=provider,
+                client=client,
+                allowed_tools=allowed_tools,
+            )
         except ChatbotError:
             raise
         except Exception as exc:  # noqa: BLE001 - 统一转 502，不泄露上游细节
@@ -116,6 +129,8 @@ class AgentService:
             sources=list(run.sources),
             files=list(run.files),
             elapsed_ms=elapsed_ms,
+            provider_id=provider.id,
+            model=provider.model,
         )
 
     def _run_loop(
@@ -124,7 +139,14 @@ class AgentService:
         *,
         provider: Provider,
         client: Any | None,
+        allowed_tools: list[str] | None = None,
     ) -> AgentRun:
+        tools = None if allowed_tools is None else tool_specs_for(allowed_tools)
+        artifacts = None
+        if self._files is not None and (
+            allowed_tools is None or any(name in ARTIFACT_TOOLS for name in allowed_tools)
+        ):
+            artifacts = ArtifactService(self._files)
         return run_agent(
             messages,
             client=client or create_client(provider, self._settings),
@@ -132,9 +154,9 @@ class AgentService:
             search=self._search or self._default_search(),
             temperature=provider.temperature,
             max_steps=self._settings.agent_max_steps,
-            artifacts=(
-                ArtifactService(self._files) if self._files is not None else None
-            ),
+            tools=tools,
+            artifacts=artifacts,
+            allowed_tools=allowed_tools,
         )
 
     def _default_search(self) -> SearchRepository:

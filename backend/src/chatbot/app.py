@@ -20,12 +20,16 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .api.router import router as api_router
+from .api.projects import router as projects_router
+from .api.skills import router as skills_router
 from .core.config import get_settings
 from .core.exceptions import ChatbotError
 from .llm.key_store import FileProviderKeyStore
 from .repositories.file_repository import SQLiteFileRepository
+from .repositories.project_repository import SQLiteProjectRepository
 from .repositories.session_repository import SQLiteSessionRepository
 from .services.file_service import FileService
+from .services.skill_service import SkillService
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 # 仓库根 = backend/src/chatbot/app.py 往上四层；Vue 构建产物在 frontend/dist
@@ -54,6 +58,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     app.state.file_repository = SQLiteFileRepository(settings.db_path)
     app.state.file_service = FileService(app.state.file_repository, settings)
+    app.state.project_repository = SQLiteProjectRepository(settings.db_path)
+    app.state.skill_service = SkillService()
     yield
 
 
@@ -73,12 +79,18 @@ def create_app(*, frontend_dir: Path | None = None) -> FastAPI:
     application.state.provider_key_store = None
     application.state.file_repository = None
     application.state.file_service = None
+    application.state.project_repository = None
+    application.state.skill_service = None
 
     application.include_router(api_router)
     # 同一套接口再挂一份 /api 前缀：前端开发期走 Vite 代理 /api（不必 rewrite），
     # 生产期由同一个服务托管静态页，两种环境用同一个 base，减少一类联调错误。
     # include_in_schema=False：OpenAPI 里仍只出现一份契约。
     application.include_router(api_router, prefix="/api", include_in_schema=False)
+    # 项目/技能路由只挂 /api：/projects 是前端页面，根路径再挂一次会被 API 抢占
+    # （与 /sessions 改 /about 同一原因）。
+    application.include_router(projects_router, prefix="/api")
+    application.include_router(skills_router, prefix="/api")
 
     @application.exception_handler(ChatbotError)
     def handle_chatbot_error(request: Request, exc: ChatbotError) -> JSONResponse:
