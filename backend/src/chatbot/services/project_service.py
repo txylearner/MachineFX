@@ -206,7 +206,9 @@ class ProjectService:
         if payload.default_provider is not None and str(payload.default_provider).strip():
             candidate = str(payload.default_provider).strip().lower()
             if candidate not in PROVIDER_IDS:
-                raise ProjectValidationError("默认模型必须是 deepseek / kimi / glm / qwen 之一")
+                raise ProjectValidationError(
+                    "默认模型必须是 " + " / ".join(PROVIDER_IDS) + " 之一"
+                )
             default_provider = candidate
         material_ids: list[str] = []
         for raw_id in payload.material_ids:
@@ -363,6 +365,13 @@ class ProjectService:
                 raise DeliveryNotAvailableError("暂无可导出的成功运行，请先运行一次")
         if not run.get("checks"):
             raise DeliveryNotAvailableError("该运行缺少检查结果，无法导出")
+        summary = (run.get("checks") or {}).get("summary") or {}
+        if int(summary.get("fail") or 0) > 0:
+            raise DeliveryNotAvailableError(
+                "该运行存在未通过的确定性检查（FAIL），不能导出交付包"
+            )
+        if not run.get("files"):
+            raise DeliveryNotAvailableError("该运行没有生成交付物，不能导出交付包")
         artifacts = self._artifact_specs(run.get("files") or [])
         if any(item.path is None or not item.path.is_file() for item in artifacts):
             raise DeliveryNotAvailableError("部分交付物文件不存在，无法导出")

@@ -13,7 +13,7 @@ from typing import Any
 
 from pydantic import SecretStr
 
-from ..core.config import PROVIDER_IDS, Settings
+from ..core.config import LOCAL_PROVIDER_IDS, PROVIDER_IDS, Settings
 from ..core.exceptions import ServiceUnavailableError, UnsupportedProviderError
 
 
@@ -28,6 +28,8 @@ class Provider:
     api_key: SecretStr | None = field(default=None, repr=False)
     key_source: str | None = None  # "runtime"（前端保存）/ "env"（环境变量）/ None
     temperature: float = 0.7
+    # 本地供应商（如 Ollama）不需要 API Key；云端供应商仍要求 Key 非空
+    requires_key: bool = True
 
     @property
     def api_key_value(self) -> str:
@@ -35,12 +37,12 @@ class Provider:
 
     @property
     def available(self) -> bool:
-        """Key、地址、模型名都配置了才允许发起调用。"""
-        return bool(
-            self.api_key_value.strip()
-            and self.model.strip()
-            and self.base_url.strip()
-        )
+        """模型名与地址必填；云端供应商还要求 Key 非空，本地供应商免 Key。"""
+        if not (self.model.strip() and self.base_url.strip()):
+            return False
+        if self.requires_key:
+            return bool(self.api_key_value.strip())
+        return True
 
     def public_view(self, *, is_default: bool) -> dict[str, Any]:
         """给前端的选择项：只暴露展示信息与 Key 来源，绝不包含 Key/地址。"""
@@ -51,6 +53,7 @@ class Provider:
             "available": self.available,
             "is_default": is_default,
             "key_source": self.key_source,
+            "requires_key": self.requires_key,
         }
 
 
@@ -71,16 +74,63 @@ def build_providers(
     """按固定顺序构建供应商表；客户端只能从 PROVIDER_IDS 中选择。"""
     overrides = key_overrides or {}
     specs = (
-        ("deepseek", "DeepSeek", settings.model, settings.base_url, settings.api_key, settings.temperature),
-        ("kimi", "Kimi", settings.kimi_model, settings.kimi_base_url, settings.kimi_api_key, settings.kimi_temperature),
-        ("glm", "智谱 GLM", settings.glm_model, settings.glm_base_url, settings.glm_api_key, settings.temperature),
-        ("qwen", "通义千问", settings.qwen_model, settings.qwen_base_url, settings.qwen_api_key, settings.temperature),
+        (
+            "deepseek",
+            "DeepSeek",
+            settings.model,
+            settings.base_url,
+            settings.api_key,
+            settings.temperature,
+        ),
+        (
+            "kimi",
+            "Kimi",
+            settings.kimi_model,
+            settings.kimi_base_url,
+            settings.kimi_api_key,
+            settings.kimi_temperature,
+        ),
+        (
+            "glm",
+            "智谱 GLM",
+            settings.glm_model,
+            settings.glm_base_url,
+            settings.glm_api_key,
+            settings.temperature,
+        ),
+        (
+            "qwen",
+            "通义千问",
+            settings.qwen_model,
+            settings.qwen_base_url,
+            settings.qwen_api_key,
+            settings.temperature,
+        ),
+        (
+            "ollama",
+            "本地 Ollama",
+            settings.ollama_model,
+            settings.ollama_base_url,
+            None,
+            settings.temperature,
+        ),
     )
     providers: dict[str, Provider] = {}
     for provider_id, label, model, base_url, env_key, temperature in specs:
-        key, source = _select_key(env_key, overrides.get(provider_id))
+        if provider_id in LOCAL_PROVIDER_IDS:
+            # 本地供应商无 Key：忽略任何运行时/环境变量 Key 覆盖，避免误显示 Key 来源
+            key, source = None, None
+        else:
+            key, source = _select_key(env_key, overrides.get(provider_id))
         providers[provider_id] = Provider(
-            provider_id, label, model, base_url, key, source, temperature
+            provider_id,
+            label,
+            model,
+            base_url,
+            key,
+            source,
+            temperature,
+            requires_key=provider_id not in LOCAL_PROVIDER_IDS,
         )
     return {provider_id: providers[provider_id] for provider_id in PROVIDER_IDS}
 
@@ -114,6 +164,10 @@ def resolve_model(
     """
     provider = resolve_provider(settings, provider_id, key_overrides=key_overrides)
     if not provider.available:
+        if not provider.requires_key:
+            raise ServiceUnavailableError(
+                f"{provider.label} 未配置模型名或服务地址，请检查服务端配置"
+            )
         raise ServiceUnavailableError(f"未配置 {provider.label} 的 API Key")
     if clients and provider.id in clients:
         client = clients[provider.id]

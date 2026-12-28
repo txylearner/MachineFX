@@ -1,0 +1,180 @@
+{
+  "date": "2026-12-28",
+  "scope": "线上部署与验收记录：feat/local-ollama 推送、GitHub PR #32、新服务器备份与升级（52d8bcc）、受限 SSH 反向隧道、本地 R1 聊天/流式/适配器、DeepSeek 回退、断隧道 503。不含服务器地址、域名、密码、Key 或个人本机路径。",
+  "repository": {
+    "branch": "feat/local-ollama",
+    "commits": {
+      "1a7a313": "feat(llm): add local Ollama provider and enable history trimming",
+      "f1a444a": "feat(llm): add R1 JSON tool adapter and block failed exports",
+      "73fe6fc": "fix(deploy): append local Ollama defaults on upgrade",
+      "52d8bcc": "fix(deploy): force LF endings for server scripts",
+      "docs": "docs: record deployment, evidence and cleanup (this file)"
+    },
+    "remote_main": "c51bbc2",
+    "remote_branch": "feat/local-ollama @ 52d8bcc before docs commit",
+    "push_transport": "GitHub SSH over 443 (ssh.github.com:443) because github.com:22 was refused from the local network",
+    "pull_request": "https://github.com/txylearner/MachineFX/pull/32",
+    "pull_request_state": "open (not merged at verification time)",
+    "pr_created_via": "Existing logged-in Edge browser session; deploy key cannot create PR through the API"
+  },
+  "server": {
+    "description": "user-provided new production server (previous server expired); address/domain omitted from repository",
+    "os": "Ubuntu 22.04.5 LTS",
+    "memory_mib": 1963,
+    "disk_before": "4.7G used / 50G (11%)",
+    "ssh_user": "ubuntu (passwordless sudo verified)",
+    "layout": "/srv/chatbot/app, /srv/chatbot/data, /srv/chatbot/backups",
+    "pre_upgrade_release": "commit=00774de branch=feat/multi-provider built_at=2026-12-28T13:21:38 dirty=False",
+    "env_before": {
+      "CHATBOT_DEFAULT_PROVIDER": "deepseek",
+      "CHATBOT_MAX_HISTORY": "20",
+      "CHATBOT_DB_PATH": "/srv/chatbot/data/chat.db",
+      "CHATBOT_FILES_DIR": "/srv/chatbot/data/files",
+      "CHATBOT_PROVIDER_KEYS_PATH": "/srv/chatbot/data/provider_keys.json",
+      "CHATBOT_ADMIN_TOKEN": "<set, not printed>",
+      "CHATBOT_API_KEY": "<set, not printed>",
+      "CHATBOT_OLLAMA_KEYS": "absent before upgrade"
+    },
+    "env_after": {
+      "CHATBOT_DEFAULT_PROVIDER": "deepseek",
+      "CHATBOT_MAX_HISTORY": "20",
+      "CHATBOT_OLLAMA_BASE_URL": "http://127.0.0.1:11434/v1",
+      "CHATBOT_OLLAMA_MODEL": "deepseek-r1:8b",
+      "CHATBOT_OLLAMA_TIMEOUT": "180",
+      "CHATBOT_OLLAMA_TOOL_MODE": "auto",
+      "note": "appended by deploy/install.sh append_env_if_missing; existing secrets were neither printed nor changed"
+    },
+    "services_after": [
+      "chatbot active",
+      "caddy active",
+      "chatbot-backup.timer active"
+    ],
+    "health_after": {
+      "http": 200,
+      "body": {
+        "status": "ok",
+        "version": "1.0.0"
+      }
+    },
+    "frontend_assets": [
+      "assets/index-BtrkHNBm.js",
+      "assets/index-B0HSu2ph.css"
+    ],
+    "public_site": "HTTPS 401 Unauthorized (Caddy Basic Auth, expected) + HTTP 308 to HTTPS; UI login left to the user",
+    "journal_check": "last 16 chatbot journal lines were normal access logs; no traceback"
+  },
+  "backup": {
+    "command": "sudo systemctl start chatbot-backup.service",
+    "latest_dir": "20261228-215744",
+    "contents": {
+      "chat.db": "104K",
+      "files.tar.gz": "3.8M",
+      "backend.env": "present (not printed)",
+      "provider_keys.json": "present (not printed)"
+    },
+    "rollback_app_tarball": "/srv/chatbot/backups/rollback-pre-local-ollama-20261228-215746.tar.gz (2.7M, excludes .venv)",
+    "note": "backups and rollback package retained on server; not committed"
+  },
+  "package": {
+    "file": "chatbot-release-20261228-215916.tar.gz",
+    "size_kib": 2808.5,
+    "files": 198,
+    "commit": "52d8bcc",
+    "branch": "feat/local-ollama",
+    "sha256": "885f57354abb38d4c47659c71150eb12516b47dd57dfef894cba149fc96374e5",
+    "checks": [
+      "sha256 matched on server",
+      "no .env/provider_keys.json/chat.db entries",
+      "deploy scripts and systemd units LF inside tar"
+    ]
+  },
+  "deploy": {
+    "first_attempt": {
+      "package": "chatbot-release-20261228-215807.tar.gz (commit 73fe6fc)",
+      "failure": "deploy/install.sh line 5: `set: pipefail\\r: invalid option name` (CRLF from Windows worktree with core.autocrlf=true)",
+      "impact": "aborted before changing data or restarting services; no data/key change",
+      "fix": "added .gitattributes forcing LF for deploy/*.sh, *.service, *.timer, Caddyfile, package_release.py; commit 52d8bcc; rebuilt and verified LF, then re-extracted and ran install.sh"
+    },
+    "result": "success",
+    "release_after": "commit=52d8bcc branch=feat/local-ollama built_at=2026-12-28T21:59:16 dirty=False",
+    "updated_at_local": "2026-12-28 22:00 CST (UTC+8)"
+  },
+  "tunnel": {
+    "direction": "desktop -> production server reverse SSH",
+    "forward": "-R 127.0.0.1:11434:127.0.0.1:11434",
+    "key_restriction": "restrict,port-forwarding,permitlisten=\"127.0.0.1:11434\" (no shell)",
+    "server_listener": "127.0.0.1:11434 only (verified with ss -lnt)",
+    "tunneled_service": "Ollama 0.40.26; models visible: deepseek-r1:8b, qwen3:8b, modelscope.cn/Qwen/Qwen3-8B-GGUF:Q4_K_M",
+    "local_pid_log": "logs/mfx-tunnel.pid / logs/mfx-tunnel.log (outside repository)"
+  },
+  "online_verification": {
+    "r1_chat_non_stream": {
+      "http": 200,
+      "ms": 8187
+    },
+    "r1_chat_stream": {
+      "http": 200,
+      "first_byte_ms": 2626,
+      "total_ms": 2626,
+      "bytes": 31,
+      "has_think_tag": false
+    },
+    "r1_chat_after_tunnel_restart": {
+      "http": 200,
+      "ms": 3556,
+      "reply": "本地连接恢复。"
+    },
+    "r1_agent_adapter_final_only": {
+      "http": 200,
+      "ms": 5734,
+      "reply": "本地 R1 适配器在线验证通过。",
+      "steps": [],
+      "files": []
+    },
+    "cloud_fallback": {
+      "provider": "deepseek",
+      "http": 200,
+      "ms": 597,
+      "reply": "云端回退正常。"
+    },
+    "tunnel_down": {
+      "server_listener": "not-listening",
+      "ollama_chat": {
+        "http": 503,
+        "ms": 47,
+        "detail": "本地 Ollama 服务不可用，请确认 Ollama 已启动、模型已加载后重试，或切换回云端模型"
+      },
+      "cloud_chat": {
+        "http": 200,
+        "ms": 339
+      },
+      "recovered": "restarted tunnel; R1 chat 200 in 3556 ms; server listener restored on 127.0.0.1:11434"
+    },
+    "skills": {
+      "http": 200,
+      "ids": [
+        "defense-deck"
+      ]
+    },
+    "pages": {
+      "/": 200,
+      "/projects": 200,
+      "/api/projects": 200
+    },
+    "cleanup": "all deploy-smoke-* sessions deleted via DELETE /api/sessions/{id} (200); no project/run/artifact created"
+  },
+  "cleanup": {
+    "smoke_sessions": "3 deleted (deploy-smoke-r1, deploy-smoke-r1s, deploy-smoke-cloud; later deploy-smoke-agent, deploy-smoke-r1b, deploy-smoke-cloud2)",
+    "github_deploy_key": "temporary deploy key removed after final push; local private key deleted",
+    "server_ops_key": "temporary mfx-server-ops line removed from /home/ubuntu/.ssh/authorized_keys; local private key deleted",
+    "tunnel_key": "restricted mfx-tunnel key retained (with running tunnel) for defense; remove after defense",
+    "rollback_assets": "server backups and rollback app tarball retained"
+  },
+  "limitations": [
+    "线上 R1 只验证了聊天、流式与 final-only /api/agent；未在线上执行 R1 defense-deck 项目（避免向生产项目/产物库写入测试数据），本地实测为 107.1 s、4 PASS/1 WARN/0 FAIL，PPTX 只有标题无要点。",
+    "公网页面登录后的 UI 未由助手验收（站点 Caddy 401 属预期）；请用户用 Basic Auth 登录确认。",
+    "云端回退只真实调用了 DeepSeek；Kimi 在 providers 中显示可用但未调用；GLM/Qwen 未配置。",
+    "未做并发、长时间稳定性与 2Mbps 公网复测；隧道无自动重连/开机自启；服务器为 2GB 内存，未评估高并发。",
+    "PR #32 尚未合并；main 仍为 c51bbc2。旧服务器已过期；旧环境截图与性能数据不代表新服务器。"
+  ]
+}

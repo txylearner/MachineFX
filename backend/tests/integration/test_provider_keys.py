@@ -20,7 +20,7 @@ ADMIN_TOKEN = "admin-test-token"
 def key_clients() -> dict[str, FakeClient]:
     return {
         provider_id: FakeClient((f"{provider_id}-reply",))
-        for provider_id in ("deepseek", "kimi", "glm", "qwen")
+        for provider_id in ("deepseek", "kimi", "glm", "qwen", "ollama")
     }
 
 
@@ -61,7 +61,12 @@ def test_catalog_initial_state_reports_env_key_source(key_api) -> None:
     assert _provider(body, "deepseek")["key_source"] == "env"
     assert _provider(body, "kimi")["available"] is False
     assert _provider(body, "kimi")["key_source"] is None
+    ollama = _provider(body, "ollama")
+    assert ollama["available"] is True
+    assert ollama["requires_key"] is False
+    assert ollama["key_source"] is None
     assert "sk-" not in response.text
+    assert "127.0.0.1" not in response.text
 
 
 def test_key_write_requires_correct_admin_token(key_api) -> None:
@@ -181,4 +186,18 @@ def test_invalid_key_and_unknown_provider_are_rejected(key_api) -> None:
     assert embedded.status_code == 400
     assert embedded.json()["detail"] == "API Key 不能包含空白或控制字符"
     assert too_long.status_code == 422
+    assert not key_api.keys_path.exists()
+
+
+def test_local_provider_key_management_is_rejected(key_api) -> None:
+    saved = key_api.client.put(
+        "/providers/ollama/key", json={"api_key": "sk-local"}, headers=_headers()
+    )
+    cleared = key_api.client.delete("/providers/ollama/key", headers=_headers())
+
+    assert saved.status_code == 400
+    assert saved.json()["detail"] == "本地 Ollama 无需 API Key，不能保存或清除密钥"
+    assert cleared.status_code == 400
+    assert cleared.json()["detail"] == "本地 Ollama 无需 API Key，不能保存或清除密钥"
+    assert "sk-local" not in saved.text
     assert not key_api.keys_path.exists()

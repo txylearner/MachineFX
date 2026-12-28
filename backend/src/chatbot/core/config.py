@@ -11,7 +11,10 @@ from functools import lru_cache
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PROVIDER_IDS: tuple[str, ...] = ("deepseek", "kimi", "glm", "qwen")
+# 固定的供应商顺序：4 家云端 + 1 家本地 Ollama（OpenAI 兼容接口）
+PROVIDER_IDS: tuple[str, ...] = ("deepseek", "kimi", "glm", "qwen", "ollama")
+# 本地供应商：不需要 API Key；不参与运行时 Key 保存，也不暴露 base_url
+LOCAL_PROVIDER_IDS: tuple[str, ...] = ("ollama",)
 
 
 class Settings(BaseSettings):
@@ -62,7 +65,17 @@ class Settings(BaseSettings):
     qwen_base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
     qwen_model: str = "qwen-plus"
 
+    # 本地 Ollama（OpenAI 兼容模式；无需 API Key；默认只连本机回环）
+    ollama_base_url: str = "http://127.0.0.1:11434/v1"
+    ollama_model: str = "deepseek-r1:8b"
+    # R1 蒸馏版思考较长，Agent 还是非流式整包返回；单独给本地模型更宽的超时
+    ollama_timeout: float = Field(default=180.0, gt=0)
+    # 工具调用模式：auto=deepseek-r1 走受约束 JSON 适配器、其它模型用原生 tools；
+    # json=强制适配器；native=强制原生
+    ollama_tool_mode: str = "auto"
+
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
+    # 带入模型的历史轮数上限（当前轮提问不计；0 轮=不带上文）
     max_history: int = Field(default=20, ge=1, le=100)
     db_path: str = "chat.db"
 
@@ -80,6 +93,15 @@ class Settings(BaseSettings):
             value = value.strip().lower()
         if value not in PROVIDER_IDS:
             raise ValueError("default_provider 必须是 " + " / ".join(PROVIDER_IDS) + " 之一")
+        return value
+
+    @field_validator("ollama_tool_mode", mode="before")
+    @classmethod
+    def _normalize_ollama_tool_mode(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = value.strip().lower()
+        if value not in ("auto", "json", "native"):
+            raise ValueError("ollama_tool_mode 必须是 auto / json / native 之一")
         return value
 
     @property

@@ -8,9 +8,9 @@ from typing import Any
 from openai import OpenAI
 
 from ..core.config import Settings
-from ..core.exceptions import EmptyFieldError, ModelCallError
+from ..core.exceptions import EmptyFieldError
 from ..core.prompts import build_word_messages
-from ..llm.chat import complete_chat
+from ..llm.chat import complete_chat, describe_model_error
 from ..llm.providers import resolve_model
 
 
@@ -46,4 +46,4 @@ class StudyService:
                 client=client,
             )
         except Exception as exc:  # noqa: BLE001
-            raise ModelCallError(f"模型调用失败：{type(exc).__name__}") from exc
+            raise describe_model_error(provider, exc) from exc

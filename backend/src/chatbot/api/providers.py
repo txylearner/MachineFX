@@ -12,7 +12,12 @@ import secrets
 from fastapi import APIRouter, Depends, Request
 
 from ..core.config import Settings, get_settings
-from ..core.exceptions import EmptyFieldError, ForbiddenError, UnauthorizedError
+from ..core.exceptions import (
+    EmptyFieldError,
+    ForbiddenError,
+    ProviderKeyNotSupportedError,
+    UnauthorizedError,
+)
 from ..llm.key_store import FileProviderKeyStore
 from ..llm.providers import provider_views, resolve_provider
 from ..models.schemas import ProviderInfo, ProviderKeyRequest, ProvidersResponse
@@ -36,6 +41,14 @@ def _clean_api_key(raw: str) -> str:
     if any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in key):
         raise EmptyFieldError("API Key 不能包含空白或控制字符")
     return key
+
+
+def _ensure_key_supported(provider) -> None:
+    """本地供应商不需要 Key：保存/清除都明确拒绝，避免前端误以为 Key 生效。"""
+    if not provider.requires_key:
+        raise ProviderKeyNotSupportedError(
+            f"{provider.label} 无需 API Key，不能保存或清除密钥"
+        )
 
 
 def require_key_admin(
@@ -75,6 +88,7 @@ def save_provider_key(
     store: FileProviderKeyStore = Depends(get_provider_key_store),
 ) -> ProvidersResponse:
     provider = resolve_provider(settings, provider_id)
+    _ensure_key_supported(provider)
     store.set(provider.id, _clean_api_key(payload.api_key))
     return _catalog(settings, store.keys())
 
@@ -91,5 +105,6 @@ def clear_provider_key(
     store: FileProviderKeyStore = Depends(get_provider_key_store),
 ) -> ProvidersResponse:
     provider = resolve_provider(settings, provider_id)
+    _ensure_key_supported(provider)
     store.delete(provider.id)
     return _catalog(settings, store.keys())

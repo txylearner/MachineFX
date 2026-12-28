@@ -159,6 +159,12 @@ async function handleRun() {
 function checkSummary(run) {
   return checkReportSummary(run?.checks)
 }
+
+function canExportRun(run) {
+  if (!run || run.status !== "succeeded") return false
+  if (!run.checks || !run.files?.length) return false
+  return Number(checkSummary(run).fail || 0) === 0
+}
 </script>
 
 <template>
@@ -439,12 +445,15 @@ function checkSummary(run) {
                   </template>
 
                   <footer class="run-foot">
-                    <span v-if="run.status === 'succeeded'" class="export-hint">
+                    <span v-if="canExportRun(run)" class="export-hint">
                       导出 zip：交付物 + 运行清单 + 检查报告 + 来源 + 人工复核清单（不含密钥 / 数据库）
+                    </span>
+                    <span v-else-if="run.status === 'succeeded'" class="export-hint export-blocked">
+                      本次运行存在 FAIL 检查或没有生成交付物，不能导出交付包；请修正后重试。
                     </span>
                     <span v-else class="export-hint">失败运行不会进入交付包；可调整要求后重试。</span>
                     <a
-                      v-if="run.status === 'succeeded'"
+                      v-if="canExportRun(run)"
                       class="export-btn"
                       :href="projectExportUrl(projectId, run.id)"
                       download
@@ -1249,6 +1258,14 @@ function checkSummary(run) {
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
+}
+
+.export-blocked {
+  color: #ffb4b4;
+}
+
+html[data-theme="light"] .export-blocked {
+  color: #b4232f;
 }
 
 .export-hint {

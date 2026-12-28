@@ -1,0 +1,6 @@
+# Server-side deploy scripts and unit files must stay LF even on Windows checkouts.
+deploy/*.sh text eol=lf
+deploy/*.service text eol=lf
+deploy/*.timer text eol=lf
+deploy/Caddyfile text eol=lf
+deploy/package_release.py text eol=lf

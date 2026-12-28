@@ -160,9 +160,17 @@ P0 项目交付回归（首次部署或升级后执行）：
 
 - `curl -s http://127.0.0.1:8000/api/skills` 应返回包含 `defense-deck@1.0.0` 的 Skill 列表；注意 `/api/health` 版本仍为 1.0.0，**不能**单凭 health 判断 P0 是否上线；
 - Basic Auth 登录后打开 `https://<你的域名>/projects`，新建项目（绑定 `defense-deck`、上传 1–2 篇小资料）→ 开始运行 → 应看到 5 项确定性检查与 6 项未检查项，成功后导出 zip；
-- 刷新页面/重启服务后运行记录与导出仍可用；失败运行（例如选未配置 Key 的供应商）应显示错误但不提供导出；
+- 刷新页面/重启服务后运行记录与导出仍可用；失败运行（例如选未配置 Key 的供应商）应显示错误但不提供导出；**存在确定性检查 FAIL 或没有交付物的运行，`GET /api/projects/{id}/export` 应返回 404（“该运行存在未通过的确定性检查（FAIL），不能导出交付包”/“该运行没有生成交付物，不能导出交付包”），页面隐藏导出按钮并显示阻断提示；仅 WARN 的运行仍可导出**；
 - `sudo sqlite3 /srv/chatbot/data/chat.db '.tables'` 应包含 `projects runs`，旧 `sessions/messages` 仍可读；
 - 共享工作区提示应显示；演示时不要上传真实敏感资料，也不要把 `/srv/chatbot/data` 或备份公开。
+
+可选：本地 Ollama 通道（2026-12-28 晚已在线上验证；默认供应商仍为 DeepSeek；需先建反向隧道）：
+
+- 台式机运行 Ollama（只监听 `127.0.0.1:11434`），用专用最小权限密钥建立反向 SSH 隧道（命令与授权步骤见 `docs/本地大模型部署与项目交接.md` 9.9）；
+- 服务器 `curl -s http://127.0.0.1:11434/v1/models` 能看到模型后，在 `/srv/chatbot/app/backend/.env` 设 `CHATBOT_OLLAMA_BASE_URL=http://127.0.0.1:11434/v1`、`CHATBOT_OLLAMA_MODEL=deepseek-r1:8b`、`CHATBOT_OLLAMA_TIMEOUT=180`、`CHATBOT_OLLAMA_TOOL_MODE=auto`，**`CHATBOT_DEFAULT_PROVIDER` 保持 `deepseek`**，重启 `chatbot`；
+- 验收：`/api/providers` 显示本地项可用；本地流式聊天可出字（R1 思考字段不入正文）；R1 `/api/agent` 约 35.6 s（受约束 JSON 适配器）；可选地跑一次本地 `defense-deck`（约 107 s；R1 生成的 PPTX 只有标题、要点需人工补齐），检查 FAIL/无产物导出 404、WARN 可导出；停掉隧道后本地请求返回 503，云端仍可用；
+- 不开放 11434、不加 Caddy 路由、不使用 `OLLAMA_HOST=0.0.0.0`；验收完撤销临时密钥与隧道（当前为答辩演示保留受限隧道密钥，答辩后移除）。**R1 原生 tool calling 仍不可用，适配器是应用层协议，不要描述为原生工具调用；`qwen3:8b` 可作原生工具回退。**
+- 升级旧 `.env` 时 `deploy/install.sh` 会自动追加 `CHATBOT_OLLAMA_BASE_URL`、`CHATBOT_OLLAMA_MODEL`、`CHATBOT_OLLAMA_TIMEOUT`、`CHATBOT_OLLAMA_TOOL_MODE` 默认项（不覆盖已有值）；`CHATBOT_DEFAULT_PROVIDER` 保持原值。仓库 `.gitattributes` 强制 `deploy/*.sh`、systemd 单元与 Caddyfile 为 LF；Windows 上打包后请确认脚本无 CRLF，否则 `install.sh` 会报 `set: pipefail` 错误（2026-12-28 部署时实际遇到并已修复）。
 
 ## 7. 日常运维
 

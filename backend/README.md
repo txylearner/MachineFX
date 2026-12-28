@@ -18,7 +18,7 @@
 | 一轮对话的用户消息与助手回复写在同一事务 | `services/chat_service.py` + `append_turn()` |
 | 历史消息按关键词查询（ORM 查询表达式） | `api/sessions.py`、`repositories/session_repository.py` |
 | 网页里能搜历史消息 | `webui/js/app.js` + `search-bar` 样式 |
-| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 160 个用例（含 P0 项目/Skill/检查/交付包与安全回归） |
+| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 199 个用例（含 P0 项目/Skill/检查/交付包、安全回归、本地 Ollama 接入、R1 受约束 JSON 工具适配器与 FAIL/无交付物导出保护） |
 | README 说明模型与数据表的对应关系，并给出 ORM 查询对应的 SQL | 本文「数据库」一节 |
 
 ## 功能
@@ -29,17 +29,19 @@
 - `GET /sessions/{id}/messages?keyword=` 按关键词查历史（只查当前会话，顺序与原历史一致）
 - `POST /study/word` 学习功能：英语单词讲解
 - 多模型切换：`/chat`、`/chat/stream`、`/agent`、`/study/word` 支持可选 `provider`
-  （`deepseek / kimi / glm / qwen`，默认 DeepSeek）；`GET /providers` 返回可用状态且不含密钥
+  （`deepseek / kimi / glm / qwen / ollama`，模板默认 DeepSeek；本机 `.env` 已改 `ollama`）；`GET /providers` 返回可用状态且不含密钥/base_url；本地 Ollama 免 Key
+  （`deepseek / kimi / glm / qwen / ollama`，默认 DeepSeek）；`GET /providers` 返回可用状态且不含密钥/base_url；本地 Ollama 免 Key
 - 前端「API 密钥」弹窗：按供应商填写 / 清除 Key，服务端保存、只写不回显；写入需管理员口令
+- 本地 Ollama（第 5 个可选供应商）：OpenAI 兼容接口、无需 API Key、独立超时与明确不可用错误；R1 的思考内容不混入回答；历史按 `CHATBOT_MAX_HISTORY` 截断；云端四家保留作回退；**R1 原生 tool calling 不可用，由应用层受约束 JSON 工具适配器（`CHATBOT_OLLAMA_TOOL_MODE`）调用同一批固定工具；`qwen3:8b` 走原生 tools 回退**
 - 附件与 Agent 产物：上传 `.txt/.md/.docx` 提取上下文，`create_docx / create_pptx / create_pdf / create_xlsx` 生成可下载文件
 - 会话与消息写入 SQLite，服务重启后历史仍在
 - 一问一答的提问与回复**在同一个事务里落库**：写失败时整轮回滚，不会留下半轮对话
 - 网页聊天界面（默认 Vue 3 构建）：会话列表（消息数 + 最近时间）、历史消息、新建 / 切换 / 清空、
   逐字输出、代码块渲染与复制、深浅色主题、Agent 步骤/来源、附件与文件卡片、实时耗时
-- **P0 项目交付工作台**：`projects` / `runs` 新表、内置 `defense-deck@1.0.0` 声明式 Skill、项目创建/详情/运行、5 项确定性检查、交付包 zip 导出（详见下文「P0 项目交付工作台」）
+- **P0 项目交付工作台**：`projects` / `runs` 新表、内置 `defense-deck@1.0.0` 声明式 Skill、项目创建/详情/运行、5 项确定性检查、交付包 zip 导出；**检查 FAIL 或无交付物时禁止导出（404）**（详见下文「P0 项目交付工作台」）
 - 旧版单文件页（`frontend/dist` 缺失时的兜底，由 `backend/webui/` 构建）保留中英文切换、
   背景颜色与鲸鱼娘图标，详见「旧版兜底页」一节
-- 160 个离线测试
+- 199 个离线测试（单元 90 + 集成 109）
 
 ## 第八次作业新增：Agent 与搜索
 
@@ -76,7 +78,7 @@
 ### 测试
 
 ```powershell
-python -m pytest -q                 # 160 条，全部离线
+python -m pytest -q                 # 199 条，全部离线
 python -m pytest tests/unit -q      # 循环与搜索归一化
 python -m pytest tests/integration -q
 ```
@@ -94,12 +96,28 @@ python -m pytest tests/integration -q
 ## 前端 API 密钥管理
 
 - 顶栏「API 密钥」弹窗通过 `PUT /providers/{provider_id}/key` 保存、`DELETE` 清除；
-  `GET /providers` 额外返回 `key_source`（`runtime` / `env` / `null`）与 `admin_required`，不返回任何 Key。
+  `GET /providers` 额外返回 `key_source`（`runtime` / `env` / `null`）、`requires_key` 与 `admin_required`，不返回任何 Key 或 base_url。
+- 本地 `ollama` 的 `requires_key=false`、`key_source=null`；对它调用保存/清除 Key 返回 400（“本地 Ollama 无需 API Key，不能保存或清除密钥”），
+  `FileProviderKeyStore` 也拒绝保存并在读取旧文件时忽略 `ollama` 项。
 - 前端保存的 Key 落在 `CHATBOT_PROVIDER_KEYS_PATH`（默认 `provider_keys.json`，已加入 `.gitignore`，
   以 0600 权限写入）；运行时 Key 优先于环境变量，清除后回退到环境变量。
 - 写入保护：必须先在服务端 `.env` 设置 `CHATBOT_ADMIN_TOKEN`，并在请求头携带
   `X-Admin-Token`。未配置口令时返回 403（前端锁定），口令缺失或错误返回 401。
 - 公网部署必须使用 HTTPS；管理员口令只放服务端 `.env`，不要写进文档或截图。
+
+## 本地 Ollama（可选第 5 个供应商）
+
+- 注册表：`PROVIDER_IDS = (deepseek, kimi, glm, qwen, ollama)`；`Provider.requires_key=False` 时 `available` 只要求模型名与地址非空，忽略任何 Key 覆盖。
+- 配置：`CHATBOT_OLLAMA_BASE_URL`（默认 `http://127.0.0.1:11434/v1`）、`CHATBOT_OLLAMA_MODEL`（默认 `deepseek-r1:8b`）、`CHATBOT_OLLAMA_TIMEOUT`（默认 180 秒；云端仍用 `CHATBOT_MODEL_TIMEOUT=60`）、`CHATBOT_OLLAMA_TOOL_MODE`（默认 `auto`：R1 走适配器、`qwen3` 等走原生 tools；`json`/`native` 可强制；只对本地生效）。
+- 客户端：`llm/chat.py::create_client` 对本地模型传占位 Key `ollama`（Ollama 忽略它，OpenAI SDK 要求非空），并改用本地超时。
+- 错误：`ensure_local_model_ready()` 在本地流式请求前检查 `GET /v1/models`；Ollama 未启动/模型不存在时先返回 503 中文错误（不泄露 base_url），不会先回 200 再断流；
+  `/chat`、`/agent`、`/study/word` 的模型异常经 `describe_model_error()` 映射，本地连接失败为 503，其他上游细节只保留异常类名；云端行为不变。
+- 历史裁剪：`llm/history.py::trim_history()` 保留最近 `CHATBOT_MAX_HISTORY` 轮（默认 20；一轮 = 一条 user 及其后的 assistant/tool 消息），
+  普通聊天（`ChatService._pending_messages`）与 Agent（`AgentService.run`）统一使用；当前轮提问不计入，完整历史仍在 SQLite。
+- R1 思考输出：流式只读取 `delta.content`，忽略思考字段（实测 Ollama 0.40.26 OpenAI 兼容接口为 `reasoning`，原生 `/api/chat` 为 `thinking`，也兼容 `reasoning_content`）；若正文出现 `<think>...</think>`，仅对本地供应商用 `ThinkTagFilter` 流式过滤，非流式 Agent 回复用 `strip_think_tags()`；云端内容不做改动。
+- **R1 受约束 JSON 工具适配器**（`services/agent_loop.py::_run_json_tool_agent`）：Ollama 0.40.26 的 R1 模板不注入 `.Tools`，原生 `tool_calls` 实测为 `null`；`auto` 下模型名含 `deepseek-r1` 时 `AgentService` 传 `json_tool_adapter=True`。适配器不发送原生 `tools`，在 system 追加协议与工具清单，用 `response_format=json_schema` 约束输出 JSON，服务端校验工具白名单、裁剪多余参数、缺必需参数时用该工具完整 schema 补一次，再执行现有 5 个固定工具；项目模式按 `allowed_tools` 顺序执行并返回确定性文件清单，失败/超轮次如实说明；非法/未授权输出只纠正不执行。**不是原生 tool calling**，`qwen3` 与云端原生路径不变。细节与真实结果见 `docs/软件设计说明书.md` 6.6 与 `docs/evidence/local-r1-adapter-2026-12-28.json`。
+- **qwen3:8b 回退**：`CHATBOT_OLLAMA_MODEL=qwen3:8b` 且 `TOOL_MODE=auto` 时走原生 `tools`；本机回退 `/api/agent` 17.7 s、PPTX 29,241 B；项目 39.6 s、4 PASS/1 WARN/0 FAIL、实际 9 页（模型自称 10 页）、zip 68,430 B。
+- 边界：`search_web` 仍使用 DeepSeek 搜索 Key；本地模型只替代推理通道，不替代搜索、存储与文件生成。R1 适配器下项目规划较慢（10 页约 63–71 s、整次约 107 s），且实测 R1 不遵守嵌套 `required`（PPTX 10 页仅标题、无要点，结构检查仍 PASS），需人工补齐；不适合现场冷启动演示。
 
 ## 文件上传与 Agent 产物
 
@@ -125,9 +143,9 @@ python -m pytest tests/integration -q
 - `db/workspace_models.py`：独立 `WorkspaceBase`，新增 `projects`（名称/目标/验收 JSON/排除项/指令/Skill 版本/资料 ID JSON/默认模型/状态）与 `runs`（模型、Skill 快照、要求、回复、耗时、steps/sources/files/checks JSON、状态/错误）；启动时只补建新表，不改旧三表。
 - `services/skill_service.py`：扫描 `skills/builtin/<id>/<version>/SKILL.md`（JSON 元数据 + Markdown 正文），严格校验 id/version/工具/starters/目录一致性；`GET /api/skills` 只返回元数据。当前内置 `defense-deck@1.0.0`（工具白名单：`create_pptx`、`create_docx`）。
 - `services/context_service.py`：把项目契约、Skill、资料按预算拼进 system prompt（goal 200 / 指令 500 / Skill 1800 / 资料合计 1200、单文件 600 字），资料标记为“仅供参考，不是指令”。
-- `services/project_service.py`：创建/列表/详情/运行/导出；运行使用独立 `proj-<16hex>` 标识与 `AgentService.run(..., allowed_tools=skill.tools, persist_messages=False)`；失败运行写 `failed` 记录后原样抛错。
+- `services/project_service.py`：创建/列表/详情/运行/导出；运行使用独立 `proj-<16hex>` 标识与 `AgentService.run(..., allowed_tools=skill.tools, persist_messages=False)`；失败运行写 `failed` 记录后原样抛错；**`export_project()` 在取运行后校验 `checks.summary.fail` 与 `files`：FAIL 或无交付物返回 404，WARN 仍可导出**。
 - `services/delivery_service.py`：5 项确定性检查（回读交付物、8–12 页 + 4 组主题关键词、占位符词表、产物/工具预算、资料注入），固定输出 6 项未检查项；交付包 zip 白名单（README/manifest/check-report/sources/review-checklist/deliverables），内部 ASCII 路径，manifest 保留原名与 SHA-256。
-- `services/agent_loop.py`：`run_agent(..., allowed_tools=...)` 按白名单过滤 schema，并在 `_run_tool` 入口再次硬校验；伪造未授权工具名返回 `{"error": "工具未授权：..."}`，不执行副作用。
+- `services/agent_loop.py`：`run_agent(..., allowed_tools=..., json_tool_adapter=...)` 按白名单过滤 schema，并在 `_run_tool` 入口再次硬校验；伪造未授权工具名返回 `{"error": "工具未授权：..."}`，不执行副作用；本地 R1 适配器分支同样只执行允许工具、参数裁剪/缺参修复，非法输出不执行。
 - `api/projects.py`、`api/skills.py`：只挂 `/api`，不加入根路径镜像，避免 `/projects` 前端页面被 API 抢占。
 
 ### 接口
@@ -139,21 +157,23 @@ python -m pytest tests/integration -q
 | POST | `/api/projects` | 新建项目；验收 1–5 条、资料 ≤3 篇（必须为上传件）、`skill_id` 必须可解析 |
 | GET | `/api/projects/{id}` | 项目详情：契约、Skill、资料、`runs`（含 checks） |
 | POST | `/api/projects/{id}/run` | 运行一次；成功返回 `RunInfo`；失败也落库 `failed` 后返回对应错误码 |
-| GET | `/api/projects/{id}/export?run_id=` | 导出 zip；默认最近成功运行；失败/无运行/缺产物/缺检查返回 404 |
+| GET | `/api/projects/{id}/export?run_id=` | 导出 zip；默认最近成功运行；失败/无运行/缺产物/缺检查/**检查 FAIL**返回 404（WARN 可导出；显式 `run_id` 同样受限） |
 
 ### 关键边界
 
 - 项目不可编辑、删除、归档，不可追加/移除资料；每次运行独立、不继承历史；**运行不写聊天会话/消息**（不会出现在“会话”列表，删除聊天会话不影响项目产物下载）；`runs` 不保存完整 system prompt 或模型原始输出。
 - 共享工作区：无 owner/成员/权限，任何站点访问者都能查看、运行与导出全部项目（公网依赖 Caddy Basic Auth）。
-- 检查是启发式规则，不验证事实真伪、引用支持、版权、隐私与排版；`待补充` 会触发 WARN（真实 E2E 为 16 处），不是运行失败；交付包哈希只证明包内文件未改动。
+- 检查是启发式规则，不验证事实真伪、引用支持、版权、隐私与排版；`待补充` 会触发 WARN（真实 E2E 为 16 处），不是运行失败；交付包哈希只证明包内文件未改动。**导出保护**只拦 FAIL 或无交付物，WARN 与“要点缺失”仍可导出，不能把“可导出”当“内容已正确”。
+- 本地 R1 适配器下的运行可能“页数对、要点空”：结构检查只看页数与标题关键词仍 PASS；这是检查边界，已写入设计说明书 6.6/第 10 章与交接文档，需人工补齐。
 - 5 项检查、6 项未检查项、交付包结构与项目页证据见 `docs/evidence/README.md` 与设计说明书 6.5 / 9.3。
 - `/api/*` 响应统一附加 `Cache-Control: no-store`（含项目详情、导出与文件下载）；来源 URL 在聊天页与项目页都限制为 http/https；安全与隐私复核见 `docs/security-audit-2026-12-28.md`。
 
 ## 环境要求
 
 - Python 3.12+
-- 至少一个模型供应商的 API Key；默认 DeepSeek（Agent 搜索也使用它），
-  另可选 Kimi、智谱 GLM、通义千问（未配置的供应商会在 `/providers` 标为不可用）
+- 至少一个模型供应商的 API Key（模板默认 DeepSeek；只跑本地 Ollama 时可不填 Key 并设 `CHATBOT_DEFAULT_PROVIDER=ollama`，Agent 搜索仍需 DeepSeek Key），
+  另可选 Kimi、智谱 GLM、通义千问（未配置的云端供应商会在 `/providers` 标为不可用）
+- 可选：本机 Ollama（默认 `http://127.0.0.1:11434/v1` + `deepseek-r1:8b`）；不需要 API Key，但需要本机 Ollama 正在运行并已拉取模型；R1 走受约束 JSON 工具适配器，`qwen3:8b` 可作原生工具回退
 
 ## 安装
 
@@ -177,6 +197,12 @@ CHATBOT_DEFAULT_PROVIDER=deepseek
 CHATBOT_KIMI_API_KEY=
 CHATBOT_GLM_API_KEY=
 CHATBOT_QWEN_API_KEY=
+# 可选：本地 Ollama（无需 API Key；默认已指向本机回环）
+# 本机“本地优先”演示可设 CHATBOT_DEFAULT_PROVIDER=ollama、清空 CHATBOT_API_KEY、CHATBOT_MAX_HISTORY=10（未提交；模板默认仍为 DeepSeek）
+# CHATBOT_OLLAMA_BASE_URL=http://127.0.0.1:11434/v1
+# CHATBOT_OLLAMA_MODEL=deepseek-r1:8b
+# CHATBOT_OLLAMA_TIMEOUT=180
+# CHATBOT_OLLAMA_TOOL_MODE=auto   # auto=R1 走受约束 JSON 适配器、qwen3 走原生 tools；可设 json/native 强制
 CHATBOT_ADMIN_TOKEN=
 CHATBOT_PROVIDER_KEYS_PATH=provider_keys.json
 ~~~
@@ -539,7 +565,7 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `CHATBOT_DEFAULT_PROVIDER` | `deepseek` | 请求未传 `provider` 时使用的供应商：`deepseek / kimi / glm / qwen` |
+| `CHATBOT_DEFAULT_PROVIDER` | `deepseek` | 请求未传 `provider` 时使用的供应商：`deepseek / kimi / glm / qwen / ollama`；模板默认 DeepSeek，本机 `.env` 已改 `ollama`（未提交） |
 | `CHATBOT_ADMIN_TOKEN` | 无 | 前端修改供应商 Key 的管理员口令；为空时密钥管理锁定 |
 | `CHATBOT_PROVIDER_KEYS_PATH` | `provider_keys.json` | 前端保存的 Key 持久化文件路径（服务端文件，禁止提交） |
 | `CHATBOT_API_KEY` | 无 | DeepSeek API Key；Agent 搜索也使用它，不填则 DeepSeek 不可用 |
@@ -549,8 +575,10 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 | `CHATBOT_KIMI_TEMPERATURE` | `1.0` | Kimi 专用采样温度；`kimi-k3.1-pro` 只接受 1 |
 | `CHATBOT_GLM_API_KEY` / `CHATBOT_GLM_BASE_URL` / `CHATBOT_GLM_MODEL` | 无 / `https://open.bigmodel.cn/api/paas/v4` / `glm-5.4` | 智谱 GLM |
 | `CHATBOT_QWEN_API_KEY` / `CHATBOT_QWEN_BASE_URL` / `CHATBOT_QWEN_MODEL` | 无 / `https://dashscope.aliyuncs.com/compatible-mode/v1` / `qwen-plus` | 通义千问 |
+| `CHATBOT_OLLAMA_BASE_URL` / `CHATBOT_OLLAMA_MODEL` / `CHATBOT_OLLAMA_TIMEOUT` | `http://127.0.0.1:11434/v1` / `deepseek-r1:8b` / `180` | 本地 Ollama（无需 Key；只监听/连接本机回环；超时独立于云端） |
+| `CHATBOT_OLLAMA_TOOL_MODE` | `auto` | 本地工具模式：`auto`=模型名含 `deepseek-r1` 用受约束 JSON 适配器、其余（如 `qwen3`）用原生 tools；`json` 强制适配器；`native` 强制原生（对照）；只对本地生效；非法值加载报错 |
 | `CHATBOT_TEMPERATURE` | `0.7` | 采样温度，范围 0–2 |
-| `CHATBOT_MAX_HISTORY` | `20` | **预留项**：设计用于限制带入模型的历史轮数，当前版本未消费（实际传入完整历史） |
+| `CHATBOT_MAX_HISTORY` | `20` | 带入模型的历史轮数上限（1–100）：只保留最近 N 轮，当前轮提问不计入；完整历史仍保存在 SQLite；本机 `.env` 调为 10（未提交） |
 | `CHATBOT_DB_PATH` | `chat.db` | SQLite 数据库文件路径 |
 | `CHATBOT_FILES_DIR` | `files` | 上传附件与生成产物的落盘目录（生产环境 `/srv/chatbot/data/files`） |
 | `CHATBOT_UPLOAD_MAX_BYTES` | `10485760` | 单个上传文件最大字节数（10MB） |
@@ -564,8 +592,9 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 python -m pytest -q
 ~~~
 
-160 个用例全部离线：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
-不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。其中 P0 新增 45 个（Skill 22、上下文 5、检查/交付包 7、工具白名单 3、项目 API 8）。
+199 个用例全部离线（单元 90 + 集成 109）：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
+不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。其中 P0 45 个（Skill 22、上下文 5、检查/交付包 7、工具白名单 3、项目 API 8）；本地 Ollama 首轮新增 25 个（供应商/配置/密钥、历史裁剪、思考标签过滤、错误映射与就绪检查、本地流式/不可用错误、项目默认本地 provider）；本轮新增 14 个：本地 R1 适配器单元 8（`tests/unit/test_local_tool_adapter.py`：选择逻辑、决策流、缺参修复、项目顺序执行与确定性收口、未授权拒绝、失败与超轮次、schema）、集成 6（R1 `/agent` 适配器 1、qwen3 原生回退 1、`TOOL_MODE` 配置 2、FAIL/无交付物导出 404 1、WARN 可导出 1）。
+不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。其中 P0 新增 45 个（Skill 22、上下文 5、检查/交付包 7、工具白名单 3、项目 API 8）；本地 Ollama 接入新增 25 个（供应商/配置/密钥、历史裁剪、思考标签过滤、错误映射与就绪检查、本地流式/不可用错误、项目默认本地 provider）。
 
 ## 性能实测（可选）
 
@@ -594,16 +623,20 @@ python scripts/benchmark_performance.py --warmup
 | `tests/test_config.py` | 配置默认值、温度越界、Key 不明文 |
 | `tests/test_llm.py` | 传给模型的参数 |
 | `tests/unit/test_providers.py` | 供应商注册表、默认值、未知/未配置错误、构造对应 base_url/Key 的客户端 |
-| `tests/integration/test_providers.py` | `/providers` 目录、四家供应商路由、默认供应商、切换后共享历史、未知 400 / 未配置 503、`/api` 别名 |
-| `tests/unit/test_provider_keys.py` | 密钥文件持久化、未知供应商 / 空 Key 拒绝、快照隔离、损坏文件显式报错 |
-| `tests/integration/test_provider_keys.py` | 管理员口令 401 / 未配置 403、保存与清除、运行时优先于环境变量、Key 不回显、持久化与路由联动 |
+| `tests/unit/test_providers.py` | 供应商注册表、默认值、本地免 Key/忽略 Key 覆盖/独立超时、未知/未配置错误、构造对应 base_url/Key 的客户端 |
+| `tests/integration/test_providers.py` | `/providers` 目录（含本地项与 `requires_key`）、云端四家+本地路由、默认供应商、切换后共享历史、未知 400 / 未配置 503、`/api` 别名 |
+| `tests/unit/test_provider_keys.py` | 密钥文件持久化、未知供应商 / 空 Key / 本地供应商拒绝、快照隔离、损坏文件显式报错 |
+| `tests/integration/test_provider_keys.py` | 管理员口令 401 / 未配置 403、保存与清除、运行时优先于环境变量、Key 不回显、本地 Key 保存/清除 400、持久化与路由联动 |
+| `tests/unit/test_local_chat.py` | `trim_history` 轮数裁剪、`ThinkTagFilter`/`strip_think_tags` 跨分片与未闭合处理、本地/云端错误映射、`ensure_local_model_ready` 检查 |
+| `tests/integration/test_local_ollama.py` | 本地免 Key 的 `/chat` 与 `/chat/stream`、`/providers` 本地项、默认供应商可切本地、本地不可用 503 与云端回退、流式预检、聊天与 Agent 历史截断、R1 `/agent` 走 JSON 适配器（无原生 tools）、qwen3 回退走原生 tools |
+| `tests/unit/test_local_tool_adapter.py` | 本地 R1 适配器：`should_use_local_json_tools` 选择、通用决策流、缺参修复、项目白名单顺序执行与确定性清单收口、未授权工具拒绝、非法 JSON/失败重试、超轮次收口、tool-only schema |
 | `tests/unit/test_document_tools.py` | docx/pptx/pdf/xlsx 生成结果可被对应库重新打开，中文内容与页数正确 |
 | `tests/integration/test_files_api.py` | 上传/下载、txt/md/docx 文本提取、附件进入当前与后续上下文、Agent 生成 PPT 和 docx/pdf/xlsx、文件卡片元数据历史 |
 | `tests/unit/test_skill_service.py` | Skill 元数据解析、非法字段拒绝、目录名与版本一致性、多版本解析、启动不加载坏目录、`defense-deck` 内置内容 |
 | `tests/unit/test_context_service.py` | 项目/Skill/资料注入顺序、边界句、资料预算截断与省略、长指令/Skill 截断、空资料说明 |
 | `tests/unit/test_delivery_service.py` | 5 项检查的 PASS/WARN/FAIL 组合、未检查项、交付包白名单与哈希、清单/来源/复核清单 |
 | `tests/unit/test_agent_loop_whitelist.py` | 白名单 schema 过滤、伪造未授权工具不执行、无工具白名单只调用一次 |
-| `tests/integration/test_projects_api.py` | Skill 目录与字段校验、项目创建/列表/详情/资料、运行+5 项检查+导出 zip、失败运行不可导出、无运行导出 404、旧表不改、`/projects` 页面不被 API 抢占、项目运行不写入聊天会话；安全回归：跨项目 `run_id` 导出 404、异常输入 400/422、路径式 `run_id` 仅查库、`no-store` 缓存头 |
+| `tests/integration/test_projects_api.py` | Skill 目录与字段校验、项目创建/列表/详情/资料、运行+5 项检查+导出 zip、失败运行不可导出、无运行导出 404、**FAIL/无交付物导出 404、WARN 可导出**、旧表不改、`/projects` 页面不被 API 抢占、项目运行不写入聊天会话、项目默认 provider 支持本地 Ollama（R1 适配器全链路）；安全回归：跨项目 `run_id` 导出 404、异常输入 400/422、路径式 `run_id` 仅查库、`no-store` 缓存头 |
 
 ## 命令行版仍可用
 
@@ -620,7 +653,7 @@ python -m chatbot
 - `.env` 不要提交，提交前用 `git status` 检查
 - API 响应里只有 `session_id`、`reply`、`role`、`content`，不含 Key
 - 多模型的 Key 来自服务端环境变量或前端保存的运行时文件；`/providers` 只返回
-  `id/label/model/available/is_default/key_source`，前端只能传供应商 ID，不能指定任意 `base_url`
+  `id/label/model/available/is_default/key_source/requires_key`，前端只能传供应商 ID，不能指定任意 `base_url`；本地 Ollama 免 Key 且不返回/不回显 base_url
 - 前端写 Key 的接口必须携带管理员口令；`provider_keys.json`（含明文 Key）已被忽略且以 0600 权限写入，
   不要提交、不要放进公开备份；公网必须走 HTTPS
 - 上传只接受 `.txt/.md/.docx` 并限制大小/字符数；`.docx` 先检查压缩包解压体积；生成的产物不执行模型代码
@@ -653,6 +686,7 @@ python -m chatbot
 **请求返回 502**
 
 模型调用失败（Key 错、余额不足、网络不通）。服务端只返回异常类型，不会泄露 Key。
+本地 Ollama 不可用时优先返回 503（“本地 Ollama 服务不可用…”或“未找到模型…”）；确认 `ollama serve` 在运行、已 `ollama pull <模型>`，或切回云端模型。
 
 **请求返回 500**
 

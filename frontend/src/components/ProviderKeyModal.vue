@@ -20,6 +20,7 @@ const TOKEN_KEY = 'chat-admin-token'
 
 function syncDrafts() {
   for (const provider of chat.providers) {
+    if (provider.requires_key === false) continue
     if (!(provider.id in drafts)) drafts[provider.id] = ''
   }
 }
@@ -42,12 +43,14 @@ watch(
 )
 
 function sourceLabel(provider) {
+  if (provider.requires_key === false) return '无需 Key'
   if (provider.key_source === 'runtime') return '界面配置'
   if (provider.key_source === 'env') return '环境变量'
   return '未配置'
 }
 
 function sourceType(provider) {
+  if (provider.requires_key === false) return 'success'
   if (!provider.available) return 'default'
   return provider.key_source === 'runtime' ? 'success' : 'info'
 }
@@ -71,7 +74,9 @@ function requireAdmin() {
 async function save() {
   if (busy.value) return
   error.value = ''
-  const pending = chat.providers.filter((item) => String(drafts[item.id] || '').trim())
+  const pending = chat.providers.filter(
+    (item) => item.requires_key !== false && String(drafts[item.id] || '').trim(),
+  )
   if (!pending.length) {
     message.info('没有填写新的 API Key')
     return
@@ -127,7 +132,7 @@ async function clearKey(provider) {
   >
     <div class="key-modal">
       <p class="lead">
-        密钥只保存在服务端，任何接口都不会回显明文；保存后立即生效，并覆盖环境变量中的同名 Key。
+        本地 Ollama 模型无需 API Key；云端供应商的密钥只保存在服务端，任何接口都不会回显明文；保存后立即生效，并覆盖环境变量中的同名 Key。
       </p>
 
       <n-alert v-if="!chat.adminRequired" type="warning" :bordered="false">
@@ -166,7 +171,11 @@ async function clearKey(provider) {
               </n-popconfirm>
             </div>
           </div>
+          <p v-if="provider.requires_key === false" class="local-note">
+            本地模型由本机 Ollama 提供，无需 API Key；请确认 Ollama 已启动并已拉取对应模型。
+          </p>
           <n-input
+            v-else
             v-model:value="drafts[provider.id]"
             type="password"
             show-password-on="click"
@@ -270,6 +279,17 @@ async function clearKey(provider) {
   font-size: 10.5px;
   color: var(--text-3);
   overflow-wrap: anywhere;
+}
+
+.local-note {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-2);
 }
 
 .provider-side {

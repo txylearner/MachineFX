@@ -1,0 +1,375 @@
+{
+  "date": "2026-12-28",
+  "scope": "本地 Ollama 接入（本地分支 feat/local-ollama）；未 push、未合并 main、未部署线上；线上仍为 00774de（据交接文档）（适配器实现前诊断记录；后续结果见 local-r1-adapter-2026-12-28.json）",
+  "environment": {
+    "os": "Windows 11 专业版 10.0.26200",
+    "cpu": "AMD Ryzen 5 9500F (6C/12T)",
+    "ram_gb": 16,
+    "gpu": "NVIDIA GeForce RTX 5070 12GB (nvidia-smi 12227 MiB)",
+    "driver": "621.47 / CUDA UMD 13.5",
+    "ollama_version": "0.40.26",
+    "install_note": "Ollama 程序与模型目录均放在非系统盘（D 盘）；安装包经官方 SHA-256 c9863bd8abebee1edc956b10513ee80e553e8a9e23c23b3b2ba342e9d4ffcd66 与 Authenticode（Ollama Inc.）校验",
+    "python": "3.12.9 (backend venv)",
+    "node": "24.18.0",
+    "vite": "8.3.8"
+  },
+  "ollama_service": {
+    "listen": "127.0.0.1:11434 only (Get-NetTCPConnection)",
+    "env": {
+      "OLLAMA_HOST": "127.0.0.1:11434",
+      "OLLAMA_MODELS": "non-system drive (D:)",
+      "OLLAMA_CONTEXT_LENGTH": "16384",
+      "OLLAMA_MAX_LOADED_MODELS": "1",
+      "OLLAMA_NUM_PARALLEL": "1",
+      "OLLAMA_KEEP_ALIVE": "30m"
+    },
+    "power": "AC standby-timeout=0, hibernate-timeout=0; login startup shortcut runs start-ollama.ps1 (sets env then starts ollama serve hidden)",
+    "listener_checked": "127.0.0.1:11434 (not 0.0.0.0)"
+  },
+  "models": {
+    "deepseek-r1:8b": {
+      "source": "official Ollama registry",
+      "size_bytes": 5225376047,
+      "digest": "6995872bfe4c521a67b32da386cd21d5c6e819b6e0d62f79f64ec83be99f5763",
+      "architecture": "qwen3",
+      "parameter_size": "8.2B",
+      "quantization": "Q4_K_M",
+      "context_length_reported": 131072,
+      "capabilities": [
+        "tools",
+        "thinking",
+        "completion"
+      ],
+      "parameters": {
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "stop": [
+          "<｜begin▁of▁sentence｜>",
+          "<｜end▁of▁sentence｜>",
+          "<｜User｜>",
+          "<｜Assistant｜>"
+        ]
+      },
+      "note": "Ollama 中的 deepseek-r1:8b 是 R1 蒸馏版，不是完整 671B R1；Ollama 0.40.26 显示其底层为 qwen3 架构"
+    },
+    "qwen3:8b": {
+      "source": "ModelScope Qwen/Qwen3-8B-GGUF:Q4_K_M",
+      "local_alias": "qwen3:8b (ollama cp；仅本地别名，不是官方 registry 同名 tag)",
+      "size_bytes": 5027797011,
+      "architecture": "qwen3",
+      "parameter_size": "8.2B",
+      "quantization": "Q4_K_M",
+      "context_length_reported": 40960,
+      "capabilities": [
+        "completion",
+        "tools",
+        "thinking"
+      ],
+      "pull_speed_note": "ModelScope 拉取约 30 MB/s，约 5 分钟完成（官方 registry 波动大）"
+    }
+  },
+  "measurements": {
+    "r1_8b": {
+      "first_call_after_pull_nonstream_api_ms": 76492,
+      "first_call_note": "首次加载/首次推理（含初始化）的离群值；此后同条件下 warm/cold 均正常",
+      "warm_nonstream_api_ms": 3345,
+      "cold_nonstream_api_after_stop_ms": 5852,
+      "warm_cli_wall_ms": 4682,
+      "warm_cli_verbose": {
+        "total_duration_s": 2.9474939,
+        "load_duration_ms": 3.2335,
+        "prompt_eval_count": 8,
+        "prompt_eval_rate_tok_s": 75.1,
+        "eval_count": 289,
+        "eval_duration_s": 2.909079,
+        "eval_rate_tok_s": 99.34
+      },
+      "cold_cli_after_stop": {
+        "wall_ms": 7288,
+        "total_duration_s": 7.2240601,
+        "load_duration_s": 4.218335,
+        "prompt_eval_rate_tok_s": 140.55,
+        "eval_count": 309,
+        "eval_duration_s": 2.946415,
+        "eval_rate_tok_s": 104.87
+      },
+      "warm_stream_api": {
+        "total_ms": 5004,
+        "first_reasoning_ms": 0,
+        "first_content_ms": 3882,
+        "reasoning_chunks": 393,
+        "reasoning_len_chars": 656,
+        "content_chunks": 121,
+        "content_len_chars": 209,
+        "delta_keys": [
+          "role",
+          "content",
+          "reasoning"
+        ],
+        "content_has_think_tag": false
+      },
+      "warm_stream_api_second_sample": {
+        "total_ms": 2994,
+        "first_content_ms": 2042,
+        "chunks": 319,
+        "content_len_chars": 174,
+        "content_has_think_tag": false
+      },
+      "vram": {
+        "total_mib": 12227,
+        "unloaded_used_mib": 2624,
+        "loaded_used_mib": [
+          9977,
+          10085
+        ],
+        "model_size_reported_by_ollama_ps": "7.5 GB",
+        "processor": "100% GPU",
+        "context_runtime": 16384
+      },
+      "output_note": "warm CLI 用 289 tokens/2.91s ≈ 99 tok/s；cold CLI 用 309 tokens/2.95s ≈ 105 tok/s；R1 会先生成较长思考（示例 656 字/约 3.9s 后才出正文）"
+    },
+    "qwen3_8b": {
+      "basic_nonstream_ms": 7743,
+      "stream_total_ms": 3923,
+      "first_reasoning_ms": 76,
+      "first_content_ms": 2818,
+      "content_has_think_tag": false
+    }
+  },
+  "reasoning_fields": {
+    "observed": {
+      "openai_compatible_stream_delta_keys": [
+        "role",
+        "content",
+        "reasoning"
+      ],
+      "openai_compatible_nonstream_message_keys": [
+        "role",
+        "content",
+        "reasoning"
+      ],
+      "native_api_chat_message_keys": [
+        "role",
+        "content",
+        "thinking"
+      ],
+      "content_has_think_tag": false
+    },
+    "machinefx_handling": "只读取 delta.content / message.content；忽略 reasoning / reasoning_content / thinking；正文若出现 <think>...</think> 仅对本地供应商流式过滤（ThinkTagFilter）并在非流式 Agent 回复中 strip_think_tags()；云端不做改动。实测最终回答完整、无乱码、无 <think> 标签。"
+  },
+  "tool_calling": {
+    "deepseek-r1:8b": {
+      "capabilities_claim": [
+        "tools",
+        "thinking",
+        "completion"
+      ],
+      "tools_auto": {
+        "http": 200,
+        "finish_reason": "stop",
+        "tool_calls": null,
+        "content_len": 320,
+        "observed": "正文输出伪工具 JSON（create_pptx 代码块），未产生 tool_calls",
+        "ms": 30556
+      },
+      "tools_required_single_function": {
+        "http": 200,
+        "finish_reason": "stop",
+        "tool_calls": null,
+        "content_len": 829,
+        "observed": "正文输出 Python-pptx 伪代码，未产生 tool_calls",
+        "ms": 7645
+      },
+      "native_api_chat_with_tools": {
+        "http": 200,
+        "done_reason": "stop",
+        "tool_calls": null,
+        "observed": "正文输出 JSON 文本，未产生 tool_calls",
+        "ms": 6361
+      },
+      "machinefx_agent": {
+        "http": 200,
+        "ms": 9947,
+        "steps": [],
+        "files": [],
+        "reply_head": "好的，我现在将调用 create_pptx 工具…（伪工具 JSON）"
+      },
+      "conclusion": "capabilities 含 tools 不等于真实 tool calling；deepseek-r1:8b 在三次真实请求与 MachineFX /api/agent 中均未返回 tool_calls。不可用于 defense-deck 交付；项目默认保持云端 DeepSeek。"
+    },
+    "qwen3:8b": {
+      "tools_auto": {
+        "http": 200,
+        "finish_reason": "tool_calls",
+        "tool_calls": [
+          {
+            "name": "create_pptx",
+            "arguments": {
+              "title": "MachineFX 本地工具测试",
+              "slides": [
+                {
+                  "title": "封面",
+                  "bullets": []
+                },
+                {
+                  "title": "测试",
+                  "bullets": [
+                    "本地模型工具调用测试"
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "ms": 6171
+      },
+      "tools_required_single_function": {
+        "http": 200,
+        "finish_reason": "tool_calls",
+        "tool_calls": [
+          {
+            "name": "create_pptx",
+            "arguments_valid_json": true
+          }
+        ],
+        "ms": 7466
+      },
+      "conclusion": "qwen3:8b 真实返回 tool_calls，可用于本地项目交付验证。"
+    }
+  },
+  "machinefx": {
+    "provider_catalog": "GET /api/providers 含 ollama：label=本地 Ollama，model=deepseek-r1:8b，available=true，requires_key=false，key_source=null；响应不含 base_url/Key；/api 响应 Cache-Control: no-store",
+    "local_key_api": "PUT/DELETE /api/providers/ollama/key 返回 400（本地 Ollama 无需 API Key，不能保存或清除密钥）；离线测试覆盖",
+    "local_stream_api": {
+      "endpoint": "/api/chat/stream provider=ollama",
+      "http": 200,
+      "content_type": "text/plain; charset=utf-8",
+      "cache_control": "no-store",
+      "first_byte_ms": 2842,
+      "total_ms": 3491,
+      "chunks": 69,
+      "chars": 128,
+      "has_think_tag": false,
+      "persisted_in_sqlite": true
+    },
+    "local_chat_ui": {
+      "browser": "Edge headless + playwright-core",
+      "model_label": "本地 Ollama · deepseek-r1:8b",
+      "completed_ms": 2834,
+      "displayed_elapsed": "2.7 s",
+      "error_bar": 0,
+      "has_think_tag_in_page": false,
+      "console_errors": [],
+      "page_errors": []
+    },
+    "key_modal_ui": {
+      "local_row_text": "本地 Ollama | deepseek-r1:8b | 无需 Key | 本地模型由本机 Ollama 提供，无需 API Key；请确认 Ollama 已启动并已拉取对应模型。",
+      "local_row_inputs": 0,
+      "password_inputs_total": 4,
+      "console_errors": [],
+      "page_errors": []
+    },
+    "project_form_ui": {
+      "provider_options": [
+        "跟随服务端默认模型",
+        "DeepSeek · deepseek-chat",
+        "Kimi · 未配置",
+        "智谱 GLM · 未配置",
+        "通义千问 · 未配置",
+        "本地 Ollama · deepseek-r1:8b"
+      ],
+      "local_option_disabled": false,
+      "default_selected": "跟随服务端默认模型",
+      "console_errors": [],
+      "page_errors": []
+    },
+    "local_project_e2e": {
+      "note": "隔离 SQLite/文件目录、127.0.0.1:8010、显式设置 CHATBOT_OLLAMA_MODEL=qwen3:8b 与 project.default_provider=ollama；服务端默认供应商仍为 deepseek",
+      "materials": [
+        "MachineFX项目简介.md (811 B)",
+        "答辩要求.md (477 B)"
+      ],
+      "injected": "2/2 篇，690 字，0 篇截断",
+      "run_status": "succeeded",
+      "provider": "ollama",
+      "model": "qwen3:8b",
+      "client_elapsed_ms": 39602,
+      "server_elapsed_ms": 39555,
+      "files": [
+        {
+          "name": "MachineFX项目答辩.pptx",
+          "bytes": 36203,
+          "actual_slides": 9,
+          "note": "模型回复自称 10 页（含封面），实际回读为 9 页；确定性检查允许 8–12 页，因此该项 PASS，但项目验收要求 10 页，需人工留意"
+        },
+        {
+          "name": "逐页讲稿与预判问答.docx",
+          "bytes": 37923
+        }
+      ],
+      "checks": {
+        "summary": {
+          "pass": 4,
+          "warn": 1,
+          "fail": 0
+        },
+        "items": [
+          "交付物可读取 PASS（2 个产物均可回读；PPTX 9 页，讲稿 DOCX 已生成）",
+          "答辩 PPT 结构 PASS（9 页；4 个关键主题均有命中）",
+          "占位符与待补充扫描 WARN（5 处 TODO/TBD/待补充 等标记）",
+          "产物与工具预算 PASS（产物 2 ≤ 2；搜索步骤 0；白名单 create_pptx/create_docx）",
+          "项目资料使用 PASS（注入 2/2 篇，690 字，0 篇截断）"
+        ],
+        "not_checked_count": 6
+      },
+      "export": {
+        "http": 200,
+        "content_type": "application/zip",
+        "bytes": 68430,
+        "entries": [
+          "README.md",
+          "manifest.json",
+          "check-report.md",
+          "sources.md",
+          "review-checklist.md",
+          "deliverables/artifact-01.pptx",
+          "deliverables/artifact-02.docx"
+        ],
+        "manifest_provider": "ollama",
+        "manifest_model": "qwen3:8b"
+      },
+      "sessions_overview_after_run": {
+        "sessions": []
+      }
+    }
+  },
+  "tests_and_build": {
+    "baseline_main": {
+      "pytest": "160 passed, 1 warning in 7.13s",
+      "python": "3.12.9"
+    },
+    "branch": {
+      "pytest": "185 passed, 1 warning in 6.13s",
+      "new_tests": 25,
+      "ruff": "changed files clean except pre-existing B008 Depends pattern in api/providers.py"
+    },
+    "frontend_build": {
+      "result": "passed",
+      "modules": 4438,
+      "ms": 732,
+      "vite": "8.3.8"
+    },
+    "security_scan": "改动文件未检出本地绝对路径、真实 Key、服务器地址或私钥；.env 未提交",
+    "listener_check": {
+      "8000": "127.0.0.1 only",
+      "11434": "127.0.0.1 only"
+    }
+  },
+  "not_verified": [
+    "SSH 反向隧道与服务器到 Ollama 的真实链路（未建立、未上线）",
+    "线上服务器 00774de 未改动、未回归",
+    "deepseek-r1:14b 未拉取/未实测（按显存评估不推荐作为答辩唯一依赖）",
+    "长会话稳定性、并发、2Mbps 公网、自动降级到云端",
+    "完整离线隐私闭环不成立：数据仍存云服务器、search_web 仍用 DeepSeek Search API"
+  ],
+  "note": "此文件记录 2026-12-28 晚适配器实现前的诊断状态（R1 原生 tool_calls 不可用、尚未实现本地项目交付）；后续已实现本地 R1 受约束 JSON 工具适配器并完成本地 defense-deck 运行，当前结果见 local-r1-adapter-2026-12-28.json。"
+}

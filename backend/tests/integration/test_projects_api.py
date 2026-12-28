@@ -115,6 +115,41 @@ def _script_success(client: FakeAgentClient) -> None:
     )
 
 
+def _script_local_json_success(client: FakeAgentClient) -> None:
+    """本地 R1 受约束 JSON 工具适配器的脚本：先 pptx，再 docx，最后纯文本总结。"""
+    pptx_args = {"title": "MachineFX 答辩", "slides": _slides()}
+    docx_args = {
+        "title": "逐页讲稿与预判问答",
+        "sections": [
+            {
+                "heading": "逐页讲稿",
+                "paragraphs": ["第 1 页讲 80 字，介绍问题、方案、验证与下一步。"],
+                "bullets": ["预判问答：为什么不用向量库？单机成本与中文分词是原因。"],
+            }
+        ],
+    }
+    client.completions.responses.extend(
+        [
+            completion(
+                message(
+                    content=json.dumps(
+                        {"action": "tool", "tool": "create_pptx", "arguments": pptx_args},
+                        ensure_ascii=False,
+                    )
+                )
+            ),
+            completion(
+                message(
+                    content=json.dumps(
+                        {"action": "tool", "tool": "create_docx", "arguments": docx_args},
+                        ensure_ascii=False,
+                    )
+                )
+            ),
+        ]
+    )
+
+
 def test_skill_catalog_and_project_validation(project_api) -> None:
     client, _ = project_api
     response = client.get("/api/skills")
@@ -317,6 +352,112 @@ def test_failed_run_is_recorded_but_not_exportable(project_api) -> None:
     assert "未配置 Kimi" in run["error"]
     assert run["provider"] == "kimi"
     assert client.get(f"/api/projects/{project_id}/export").status_code == 404
+
+
+def test_project_default_provider_accepts_local_ollama(project_api) -> None:
+    client, fake = project_api
+    material_id = _upload(client, "项目简介.md", "MachineFX 是一个多模型 Agent 工作台。")
+    created = client.post(
+        "/api/projects",
+        json=_create_projects_payload(
+            default_provider="ollama", material_ids=[material_id]
+        ),
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["default_provider"] == "ollama"
+    project_id = created.json()["id"]
+    _script_local_json_success(fake)
+
+    response = client.post(f"/api/projects/{project_id}/run", json={"message": "开始"})
+    assert response.status_code == 200, response.text
+    run = response.json()
+    assert run["provider"] == "ollama"
+    assert run["model"] == "deepseek-r1:8b"
+    assert run["checks"]["summary"] == {"pass": 5, "warn": 0, "fail": 0}
+    assert len(run["files"]) == 2
+    # R1 走受约束 JSON 工具适配器：不再发送原生 tools，每次工具规划用 response_format
+    first_call = fake.completions.calls[0]
+    assert "tools" not in first_call
+    assert first_call["response_format"]["type"] == "json_schema"
+    first_schema = first_call["response_format"]["json_schema"]["schema"]
+    assert first_schema["properties"]["tool"]["enum"] == ["create_pptx"]
+    assert first_schema["properties"]["arguments"]["required"] == ["title", "slides"]
+
+
+def test_export_blocked_when_checks_fail_or_no_deliverables(project_api) -> None:
+    client, fake = project_api
+    created = client.post("/api/projects", json=_create_projects_payload())
+    assert created.status_code == 200
+    project_id = created.json()["id"]
+    # 模型只回纯文本、不调用任何工具：运行仍记录了模型结果，但交付物检查 FAIL
+    fake.completions.responses.append(completion(message(content="只有文字，没有调用任何工具。")))
+
+    response = client.post(f"/api/projects/{project_id}/run", json={"message": "开始"})
+    assert response.status_code == 200, response.text
+    run = response.json()
+    assert run["status"] == "succeeded"
+    assert run["files"] == []
+    assert run["checks"]["summary"]["fail"] >= 1
+
+    exported = client.get(f"/api/projects/{project_id}/export")
+    assert exported.status_code == 404
+    assert "FAIL" in exported.json()["detail"]
+    # 检查报告仍保留，便于排查；显式 run_id 导出同样被拒绝
+    detail = client.get(f"/api/projects/{project_id}").json()
+    assert detail["runs"][0]["checks"]["summary"]["fail"] >= 1
+    explicit = client.get(f"/api/projects/{project_id}/export?run_id={run['id']}")
+    assert explicit.status_code == 404
+
+
+def test_export_allowed_when_only_warn_checks(project_api) -> None:
+    client, fake = project_api
+    material_id = _upload(client, "项目简介.md", "MachineFX 是一个多模型 Agent 工作台。")
+    created = client.post(
+        "/api/projects", json=_create_projects_payload(material_ids=[material_id])
+    )
+    assert created.status_code == 200
+    project_id = created.json()["id"]
+    slides = _slides()
+    slides[1]["bullets"] = ["待补充的数据", "待补充的结论"]
+    pptx_args = json.dumps({"title": "MachineFX 答辩", "slides": slides}, ensure_ascii=False)
+    docx_args = json.dumps(
+        {
+            "title": "逐页讲稿与预判问答",
+            "sections": [
+                {
+                    "heading": "逐页讲稿",
+                    "paragraphs": ["第 1 页讲 80 字，介绍问题、方案、验证与下一步。"],
+                    "bullets": ["预判问答：为什么不用向量库？"],
+                }
+            ],
+        },
+        ensure_ascii=False,
+    )
+    fake.completions.responses.extend(
+        [
+            completion(
+                message(
+                    tool_calls=[tool_call(call_id="p1", name="create_pptx", arguments=pptx_args)]
+                )
+            ),
+            completion(
+                message(
+                    tool_calls=[tool_call(call_id="d1", name="create_docx", arguments=docx_args)]
+                )
+            ),
+            completion(message(content="已生成，待补充项已列出。")),
+        ]
+    )
+
+    response = client.post(f"/api/projects/{project_id}/run", json={"message": "开始"})
+    assert response.status_code == 200, response.text
+    run = response.json()
+    assert run["checks"]["summary"] == {"pass": 4, "warn": 1, "fail": 0}
+    exported = client.get(f"/api/projects/{project_id}/export")
+    assert exported.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
+        assert "deliverables/artifact-01.pptx" in archive.namelist()
+        assert "deliverables/artifact-02.docx" in archive.namelist()
 
 
 def test_export_without_successful_run_is_404(project_api) -> None:

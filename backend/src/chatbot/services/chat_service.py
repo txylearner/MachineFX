@@ -16,11 +16,17 @@ from typing import Any
 from openai import OpenAI
 
 from ..core.config import Settings
-from ..core.exceptions import EmptyFieldError, ModelCallError, ServiceUnavailableError
-from ..llm.chat import complete_chat, stream_chat
+from ..core.exceptions import ChatbotError, EmptyFieldError, ServiceUnavailableError
+from ..llm.chat import (
+    complete_chat,
+    describe_model_error,
+    ensure_local_model_ready,
+    stream_chat,
+)
+from ..llm.history import trim_history
 from ..llm.providers import Provider, resolve_model
-from ..repositories.session_repository import SessionRepository
 from ..models.schemas import Message
+from ..repositories.session_repository import SessionRepository
 from .file_service import FileService
 
 
@@ -75,9 +81,13 @@ class ChatService:
                 raise ServiceUnavailableError("附件功能不可用")
             context, upload_ids = self._files.attachment_context(attachment_ids)
             content += context
+        built = self._repository.build_messages(session_id)
+        system = [item for item in built[:1] if item.get("role") == "system"]
+        history = built[len(system) :]
         return (
             [
-                *self._repository.build_messages(session_id),
+                *system,
+                *trim_history(history, self._settings.max_history),
                 {"role": "user", "content": content},
             ],
             upload_ids,
@@ -103,7 +113,7 @@ class ChatService:
                 client=client,
             )
         except Exception as exc:  # noqa: BLE001 - 统一转成 502，不泄露上游细节
-            raise ModelCallError(f"模型调用失败：{type(exc).__name__}") from exc
+            raise describe_model_error(provider, exc) from exc
 
         user_message_id, _ = self._repository.append_turn(session_id, message, answer)
         if upload_ids and self._files is not None:
@@ -120,6 +130,10 @@ class ChatService:
         """流式回复：边产出边发送，结束时把这一轮整体写回历史。"""
         session_id, message = self._clean(session_id, message)
         provider, client = self._binding(provider_id)
+        # 流式响应一旦开始就难以再返回 503；先对本地模型做一次轻量就绪检查，
+        # Ollama 未启动/模型未拉取时直接返回清晰错误（云端不受影响）。
+        if client is None:
+            ensure_local_model_ready(provider, self._settings)
         messages, upload_ids = self._pending_messages(
             session_id, message, attachment_ids
         )
@@ -135,6 +149,10 @@ class ChatService:
                 ):
                     chunks.append(delta)
                     yield delta
+            except ChatbotError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - 与 /chat 一致地转成清晰错误
+                raise describe_model_error(provider, exc) from exc
             finally:
                 # 正常结束、报错、客户端断开都会走到这里；
                 # 一个字节都没生成时什么都不写，避免留下空的半轮对话
