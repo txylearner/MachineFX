@@ -110,6 +110,12 @@ append_env_if_missing "CHATBOT_UPLOAD_MAX_BYTES" "10485760"
 append_env_if_missing "CHATBOT_UPLOAD_MAX_CHARS" "12000"
 append_env_if_missing "CHATBOT_MAX_ATTACHMENTS" "3"
 
+# 本地 Ollama 为可选通道：升级旧 .env 时补齐默认值，不改变已有 CHATBOT_DEFAULT_PROVIDER。
+append_env_if_missing "CHATBOT_OLLAMA_BASE_URL" "http://127.0.0.1:11434/v1"
+append_env_if_missing "CHATBOT_OLLAMA_MODEL" "deepseek-r1:8b"
+append_env_if_missing "CHATBOT_OLLAMA_TIMEOUT" "180"
+append_env_if_missing "CHATBOT_OLLAMA_TOOL_MODE" "auto"
+
 # 让 chatbot 用户拥有代码、模板和虚拟环境；数据目录与备份目录已单独创建。
 chown -R "${APP_USER}:${APP_USER}" "${APP_DIR}"
 chmod 600 "${ENV_FILE}"
