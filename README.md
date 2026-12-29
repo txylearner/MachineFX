@@ -4,7 +4,7 @@
 第 2～7 次的演进（CLI → FastAPI → SQLite → ORM → Vue → 提交板）保留在仓库历史里。
 答辩前又加上了 **P0 项目交付工作台**：一项目一问题、版本化 Skill、运行台账、确定性检查与可解压交付包。
 
-2026-12-29 新增 **单账号登录门禁（方案 A，PR #33 已合并）**：不开放注册；唯一账号由服务器 CLI 创建/重置；登录后才能访问会话、文件、项目、交付包与接口文档；生产环境用应用登录替代 Basic Auth 与旧的 `X-Admin-Token`。
+2026-12-29 新增 **单账号登录门禁（方案 A，PR #33 已合并）**：不开放注册；唯一账号由服务器 CLI 创建/重置；登录后才能访问会话、文件、项目、交付包与接口文档；生产环境用应用登录替代 Basic Auth 与旧的 `X-Admin-Token`。该版本已于 2026-12-29 部署上线并完成账号初始化（用户确认，使用正常；助手未直接连接服务器复验）。
 
 - `backend/`：FastAPI + SQLAlchemy + SQLite；`search_web` 搜索工具、`POST /agent` 最多 5 轮的循环，以及四个 Office/PDF 文档生成工具；支持 5 个供应商（4 家云端 + 本地 Ollama）；本地 R1 走应用层受约束 JSON 工具适配器（非原生 tool calling）
 - `frontend/`：Vue 3 + Vite + Vue Router + Pinia + Naive UI；`/login`、`/chat/:sessionId?`、`/about`、`/projects`、`/projects/:id` 与 404 页
@@ -83,6 +83,8 @@ python -m uvicorn chatbot.app:app --host 127.0.0.1 --port 8000
 ## 部署到服务器
 
 面向 Ubuntu 22.04 云服务器的部署文件在 [deploy/README.md](deploy/README.md)；**已有 Basic Auth 的线上服务器升级请按 [单账号登录上线与服务器部署步骤](docs/单账号登录上线与服务器部署步骤.md) 操作**，顺序是：
+
+> **当前线上状态（2026-12-29）**：用户确认已在服务器完成单账号版本部署与登录账号初始化、使用正常；助手未直接连接服务器复验。具体发布包 commit、Caddyfile 是否已切换为无 Basic Auth、Cookie `Secure` 与线上验收细节以服务器记录和用户浏览器验收为准。
 
 1. 备份数据库、`files/`、`.env` 与旧应用目录；
 2. 本地构建并生成发布包 `release/chatbot-release-<时间>.tar.gz`；
@@ -236,8 +238,8 @@ python -m pytest -q          # 215 条，全部离线（假模型 + 替身搜索
 | 分支/版本 | 内容 |
 | --- | --- |
 | `main`（`cb1cd42`） | 合入 PR #32：本地 Ollama、R1 受约束 JSON 适配器、FAIL/无交付物导出保护、部署脚本 LF 修复、199 项测试 |
-| `main`（PR #33 合并提交 `8156704`：<https://github.com/txylearner/MachineFX/pull/33>；后续仅文档同步） | 单账号登录门禁、登录页与路由守卫、CSRF/限流/会话、账号 CLI、受保护文档、部署脚本与文档；测试 215 项；**已合并到 `main`，尚未部署线上** |
-| 线上上一版 | 按上游记录为 `52d8bcc`（含本地 Ollama 通道；PR #32 合并后的 `cb1cd42` 以文档/合并记录为主）；本次登录门禁需按上线步骤另行部署 |
+| `main`（PR #33 合并提交 `8156704`：<https://github.com/txylearner/MachineFX/pull/33>；后续仅文档同步） | 单账号登录门禁、登录页与路由守卫、CSRF/限流/会话、账号 CLI、受保护文档、部署脚本与文档；测试 215 项；**已合并到 `main`，并于 2026-12-29 部署上线、完成账号初始化（用户确认，使用正常；助手未直接复验）** |
+| 线上上一版 | 按上游记录为 `52d8bcc`（含本地 Ollama 通道；PR #32 合并后的 `cb1cd42` 以文档/合并记录为主）；2026-12-29 已部署单账号登录门禁版本并完成账号初始化（用户确认，使用正常） |
 
 历史分支：`feat/agent-loop`、`feat/vue-ui`、`feat/multi-provider`、`feat/local-ollama`（PR #32 已合并）。
 

@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-29",
+  "scope": "单账号登录门禁（方案 A）线上部署与登录账号初始化确认",
+  "source": "用户在本会话中确认：已经在服务器上完成了部署和账号初始化，一切正常",
+  "confirmed_by": "user",
+  "verified_by_assistant": false,
+  "online_status": "deployed_and_account_initialized",
+  "confirmed_results": [
+    "单账号登录门禁版本已部署到线上服务器",
+    "唯一登录账号已初始化",
+    "用户反馈使用正常"
+  ],
+  "release": {
+    "pr": 33,
+    "merged": true,
+    "merge_commit_sha": "8156704eb9a96c736158d0a3e62baf258fca3b79",
+    "previous_online_version": "52d8bcc",
+    "deployed_package_note": "具体发布包文件名、commit 与 SHA-256 以服务器 /srv/chatbot/app/RELEASE.txt 与备份记录为准；用户未提供，本文不猜测"
+  },
+  "not_independently_verified": [
+    "线上实际发布包的具体 commit/SHA-256 与备份位置",
+    "Caddyfile 是否已由 configure-caddy.sh 替换为无 Basic Auth 模板",
+    "HTTPS 下 Cookie Secure/HttpOnly/SameSite 与登录、改密、退出、CSRF、401/403/413/429 的线上实测",
+    "旧应用/Caddy 备份与 /tmp 发布包的清理状态"
+  ],
+  "privacy": "不含真实服务器地址、域名、登录账号/密码、Cookie、API Key 或用户数据。"
+}

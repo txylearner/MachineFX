@@ -2,10 +2,15 @@
   "date": "2026-12-29",
   "scope": "方案 A 单账号登录门禁（feat/single-account-login，基线 cb1cd42）",
   "production_deployment": {
-    "deployed": false,
-    "note": "复核/合并前本分支尚未部署；PR #33 已合并为 main 的 8156704，线上仍为上一版 52d8bcc，本次未操作线上服务器",
+    "deployed": true,
+    "deployed_confirmed_at": "2026-12-29",
+    "confirmation_source": "用户在本会话中确认：已经在服务器上完成了部署和账号初始化，一切正常",
+    "verified_by_assistant": false,
+    "note": "用户于 2026-12-29 确认已完成单账号版本部署与登录账号初始化、使用正常；助手未直接连接服务器复验。具体发布包 commit、Caddyfile 是否已切换、Cookie Secure 与线上登录/改密/退出细节以服务器记录和用户验收为准。PR #33 已合并为 main 的 8156704；上一版为 52d8bcc。",
     "merged": true,
-    "merge_commit_sha": "8156704eb9a96c736158d0a3e62baf258fca3b79"
+    "merge_commit_sha": "8156704eb9a96c736158d0a3e62baf258fca3b79",
+    "online_previous_version": "52d8bcc",
+    "online_deployment_record": "docs/evidence/online-deploy-2026-12-29-single-account-auth.json"
   },
   "offline_tests": {
     "command": "backend/.venv/Scripts/python.exe -m pytest -o addopts='' -q",
@@ -177,7 +182,7 @@
       "分布式/IPv6 大范围绕过按 IP 限流仍属已知边界；建议 Caddy/边缘补限速与请求体限制",
       "chunked 写请求最多在应用层缓冲到上限（认证 16 KiB、其它 12 MiB）后 413；属已知边界",
       "并发登录可能占用线程池等待 2 个 scrypt 槽位；高并发下需外围限流",
-      "未做第三方渗透测试、真实线上 HTTPS/Caddy 切换、恢复演练与分布式压测"
+      "未做第三方渗透测试、由助手独立验证的真实线上 HTTPS/Caddy 切换、恢复演练与分布式压测；线上部署与账号初始化由用户确认"
     ],
     "followup": "复核者二次确认：三处问题均已关闭，代码层无合并阻断项；建议 Caddy 作为外围补充请求体/速率限制；旧分支若已建 auth 表且缺少 credential_version，create_all 不会补列，需删表重建或 ALTER（该早期构建未合并/未部署，线上旧版无 auth 表）。"
   },
@@ -186,6 +191,7 @@
     "docs/单账号登录上线与服务器部署步骤.md",
     "docs/images/ui-login-2026-12-29.png",
     "docs/images/ui-login-mobile-2026-12-29.png",
-    "docs/images/ui-auth-chat-2026-12-29.png"
+    "docs/images/ui-auth-chat-2026-12-29.png",
+    "docs/evidence/online-deploy-2026-12-29-single-account-auth.json"
   ]
 }
