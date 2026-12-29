@@ -17,9 +17,11 @@ from ..models.workspace_schemas import (
     RunInfo,
 )
 from ..services.project_service import ProjectService
-from .deps import get_project_service
+from .deps import get_project_service, require_auth, require_csrf
 
-router = APIRouter(tags=["项目"])
+router = APIRouter(
+    tags=["项目"], dependencies=[Depends(require_auth), Depends(require_csrf)]
+)
 
 
 @router.get("/projects", response_model=ProjectListResponse, summary="项目列表")

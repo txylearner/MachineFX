@@ -6,9 +6,11 @@ from fastapi import APIRouter, Depends
 
 from ..models.workspace_schemas import SkillInfo, SkillsResponse
 from ..services.skill_service import SkillService
-from .deps import get_skill_service
+from .deps import get_skill_service, require_auth, require_csrf
 
-router = APIRouter(tags=["技能"])
+router = APIRouter(
+    tags=["技能"], dependencies=[Depends(require_auth), Depends(require_csrf)]
+)
 
 
 @router.get("/skills", response_model=SkillsResponse, summary="内置 Skill 列表（仅元数据）")

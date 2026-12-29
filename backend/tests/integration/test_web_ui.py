@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from chatbot.app import create_app
+from tests.auth_helpers import login_test_client
 
 INDEX_HTML = """<!doctype html>
 <html lang="zh-CN">
@@ -47,7 +48,7 @@ def test_spa_index_is_served(spa_client) -> None:
 
 def test_spa_deep_link_falls_back_to_index(spa_client) -> None:
     """/chat/u1 直接刷新不能 404：history 模式靠服务端回退到 index.html。"""
-    for path in ("/chat/u1", "/about", "/no-such-page"):
+    for path in ("/chat/u1", "/about", "/login", "/no-such-page"):
         response = spa_client.get(path)
         assert response.status_code == 200
         assert 'id="app"' in response.text
@@ -71,11 +72,22 @@ def test_old_static_page_is_fallback_without_build(tmp_path) -> None:
     assert "MachineFX" in response.text
 
 
-def test_api_and_docs_still_reachable(spa_client) -> None:
+def test_health_is_public_but_docs_require_login(spa_client) -> None:
     assert spa_client.get("/health").json()["status"] == "ok"
     assert spa_client.get("/api/health").json()["status"] == "ok"
-    assert spa_client.get("/docs").status_code == 200
-    assert spa_client.get("/openapi.json").status_code == 200
+    assert spa_client.get("/docs").status_code == 401
+    assert spa_client.get("/openapi.json").status_code == 401
+
+    login_test_client(spa_client)
+    docs = spa_client.get("/docs")
+    assert docs.status_code == 200
+    assert "swagger-ui" in docs.text.lower() or "Swagger UI" in docs.text
+    schema = spa_client.get("/openapi.json")
+    assert schema.status_code == 200
+    paths = schema.json()["paths"]
+    assert "/api/auth/login" in paths
+    assert "/api/projects" in paths
+    assert "/api/auth/register" not in paths
 
 
 def test_spa_page_does_not_leak_api_key(spa_client) -> None:
