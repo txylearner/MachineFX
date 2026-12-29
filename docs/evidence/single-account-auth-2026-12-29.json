@@ -145,7 +145,7 @@
     ]
   },
   "independent_review": {
-    "status": "findings addressed; verification follow-up requested",
+    "status": "confirmed closed after follow-up",
     "findings": [
       {
         "severity": "high",
@@ -172,9 +172,12 @@
     ],
     "packaging_note": "package_release.py 只收集 git ls-files；必须完整提交全部文件后在干净工作区打包，禁止用 --allow-dirty 绕过",
     "residual": [
-      "分布式/大量 IP 攻击仍可绕过按 IP 限流；无限流全局账号锁；并发登录仍可能占用线程池等待 scrypt 槽位",
+      "分布式/IPv6 大范围绕过按 IP 限流仍属已知边界；建议 Caddy/边缘补限速与请求体限制",
+      "chunked 写请求最多在应用层缓冲到上限（认证 16 KiB、其它 12 MiB）后 413；属已知边界",
+      "并发登录可能占用线程池等待 2 个 scrypt 槽位；高并发下需外围限流",
       "未做第三方渗透测试、真实线上 HTTPS/Caddy 切换、恢复演练与分布式压测"
-    ]
+    ],
+    "followup": "复核者二次确认：三处问题均已关闭，代码层无合并阻断项；建议 Caddy 作为外围补充请求体/速率限制；旧分支若已建 auth 表且缺少 credential_version，create_all 不会补列，需删表重建或 ALTER（该早期构建未合并/未部署，线上旧版无 auth 表）。"
   },
   "artifacts": [
     "docs/security-audit-2026-12-29-single-account-auth.md",
