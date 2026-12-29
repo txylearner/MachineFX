@@ -2,10 +2,25 @@
 
 import { createRouter, createWebHistory } from 'vue-router'
 
+import { useAuthStore } from '@/stores/auth'
+import { safeInternalPath } from '@/utils/url'
+
+/** 登录后的跳转目标：只接受站内路径，且不能回到登录页本身。 */
+function loginRedirect(value) {
+  const target = safeInternalPath(typeof value === 'string' ? value : '')
+  return target && target !== '/login' ? target : ''
+}
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/', redirect: '/chat' },
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('@/views/LoginView.vue'),
+      meta: { title: '登录' },
+    },
     {
       path: '/chat/:sessionId?',
       name: 'chat',
@@ -38,6 +53,24 @@ const router = createRouter({
       component: () => import('@/views/NotFoundView.vue'),
     },
   ],
+})
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore()
+
+  if (to.name === 'login') {
+    // 已登录用户访问 /login 时直接回到站内目标（默认聊天页）。
+    if (!auth.checked) {
+      if (await auth.ensureSession()) return loginRedirect(to.query.redirect) || '/chat'
+    } else if (auth.isAuthenticated) {
+      return loginRedirect(to.query.redirect) || '/chat'
+    }
+    return true
+  }
+
+  if (await auth.ensureSession()) return true
+  const target = loginRedirect(to.fullPath)
+  return target && target !== '/' ? { name: 'login', query: { redirect: target } } : { name: 'login' }
 })
 
 router.afterEach((to) => {

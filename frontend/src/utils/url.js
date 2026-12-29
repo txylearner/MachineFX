@@ -8,3 +8,15 @@ export function safeHttpUrl(value) {
   }
   return ''
 }
+
+/**
+ * 只允许站内绝对路径（用于登录后的 redirect 参数，防止开放重定向）。
+ * 拒绝 //evil.com、/\evil.com、javascript: 等；不以 / 开头一律丢弃。
+ */
+export function safeInternalPath(value) {
+  if (typeof value !== 'string') return ''
+  const raw = value.trim()
+  if (!raw.startsWith('/') || raw.startsWith('//')) return ''
+  if (raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return ''
+  return raw
+}
