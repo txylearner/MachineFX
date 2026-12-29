@@ -1,22 +1,18 @@
 """模型供应商目录与密钥管理。
 
-- GET /providers 公开：只返回展示名、模型、可用性与 Key 来源，不含任何密钥；
-- PUT/DELETE /providers/{id}/key 只写：必须配置 CHATBOT_ADMIN_TOKEN 并携带
-  X-Admin-Token 请求头，防止公网任意访客覆盖或清空服务端密钥。
+- GET /providers：只返回展示名、模型、可用性与 Key 来源，不含任何密钥；
+- PUT/DELETE /providers/{id}/key 只写：由单账号登录门禁保护（整个路由已要求
+  登录 + CSRF 校验），不再使用单独的 X-Admin-Token 口令。
 """
 
 from __future__ import annotations
 
-import secrets
-
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends
 
 from ..core.config import Settings, get_settings
 from ..core.exceptions import (
     EmptyFieldError,
-    ForbiddenError,
     ProviderKeyNotSupportedError,
-    UnauthorizedError,
 )
 from ..llm.key_store import FileProviderKeyStore
 from ..llm.providers import provider_views, resolve_provider
@@ -30,7 +26,6 @@ def _catalog(settings: Settings, key_overrides: dict[str, str]) -> ProvidersResp
     return ProvidersResponse(
         default_provider=settings.default_provider,
         providers=[ProviderInfo(**item) for item in provider_views(settings, key_overrides)],
-        admin_required=bool(settings.admin_token_value.strip()),
     )
 
 
@@ -51,22 +46,6 @@ def _ensure_key_supported(provider) -> None:
         )
 
 
-def require_key_admin(
-    request: Request, settings: Settings = Depends(get_settings)
-) -> None:
-    """密钥写入保护：未配置管理员口令则锁定；配置后必须带正确的 X-Admin-Token。"""
-    expected = settings.admin_token_value.strip()
-    if not expected:
-        raise ForbiddenError(
-            "未配置管理员口令：请先在服务端 .env 设置 CHATBOT_ADMIN_TOKEN"
-        )
-    provided = request.headers.get("X-Admin-Token", "").strip()
-    if not provided or not secrets.compare_digest(
-        provided.encode("utf-8"), expected.encode("utf-8")
-    ):
-        raise UnauthorizedError("管理员口令不正确")
-
-
 @router.get("/providers", response_model=ProvidersResponse, summary="模型供应商与可用状态")
 def list_providers(
     settings: Settings = Depends(get_settings),
@@ -83,7 +62,6 @@ def list_providers(
 def save_provider_key(
     provider_id: str,
     payload: ProviderKeyRequest,
-    _: None = Depends(require_key_admin),
     settings: Settings = Depends(get_settings),
     store: FileProviderKeyStore = Depends(get_provider_key_store),
 ) -> ProvidersResponse:
@@ -100,7 +78,6 @@ def save_provider_key(
 )
 def clear_provider_key(
     provider_id: str,
-    _: None = Depends(require_key_admin),
     settings: Settings = Depends(get_settings),
     store: FileProviderKeyStore = Depends(get_provider_key_store),
 ) -> ProvidersResponse:

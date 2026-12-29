@@ -1,11 +1,10 @@
 /** 普通聊天流式读取：逐块解码纯文本，边读边回调。 */
 
-import { ApiError, BASE, readError } from './client'
+import { ApiError, rawRequest, readError } from './client'
 
 export async function streamChat({ sessionId, message, provider, attachmentIds, signal, onDelta }) {
-  const response = await fetch(`${BASE}/chat/stream`, {
+  const response = await rawRequest('/chat/stream', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       session_id: sessionId,
       message,

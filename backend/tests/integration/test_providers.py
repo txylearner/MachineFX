@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from chatbot.app import app
 from chatbot.core.config import get_settings
 from chatbot.repositories.session_repository import SQLiteSessionRepository
+from tests.auth_helpers import login_test_client
 from tests.harness import FakeAgentClient, FakeClient, completion, message
 
 
@@ -31,11 +32,15 @@ def provider_api(monkeypatch, tmp_path, provider_clients):
     app.state.model_clients = provider_clients
     app.state.provider_key_store = None
     with TestClient(app) as client:
+        login_test_client(client)
         yield client
     app.state.model_client = None
     app.state.model_clients = {}
     app.state.provider_key_store = None
     app.state.repository = None
+    app.state.auth_service = None
+    app.state.auth_repository = None
+    app.state.login_throttle = None
     get_settings.cache_clear()
 
 

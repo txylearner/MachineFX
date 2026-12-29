@@ -8,7 +8,8 @@ User=chatbot
 Group=chatbot
 WorkingDirectory=/srv/chatbot/app/backend
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/srv/chatbot/app/backend/.venv/bin/uvicorn chatbot.app:app --host 127.0.0.1 --port 8000 --workers 1
+# 只信任本机 Caddy 传来的 X-Forwarded-*：用于识别真实客户端 IP（登录限流）与 HTTPS 协议。
+ExecStart=/srv/chatbot/app/backend/.venv/bin/uvicorn chatbot.app:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1
 Restart=always
 RestartSec=3
 TimeoutStopSec=20

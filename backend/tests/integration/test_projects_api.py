@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from chatbot.app import app, create_app
 from chatbot.repositories.project_repository import SQLiteProjectRepository
 from chatbot.repositories.session_repository import SQLiteSessionRepository
+from tests.auth_helpers import login_test_client
 from tests.harness import FakeAgentClient, completion, message, tool_call
 
 
@@ -26,6 +27,7 @@ def project_api(fake_agent_client: FakeAgentClient, tmp_path: Path):
     app.state.project_repository = None
     app.state.skill_service = None
     with TestClient(app) as client:
+        login_test_client(client)
         yield client, fake_agent_client
     app.state.model_client = None
     app.state.model_clients = {}
@@ -33,6 +35,9 @@ def project_api(fake_agent_client: FakeAgentClient, tmp_path: Path):
     app.state.repository = None
     app.state.project_repository = None
     app.state.skill_service = None
+    app.state.auth_service = None
+    app.state.auth_repository = None
+    app.state.login_throttle = None
 
 
 def _upload(client: TestClient, name: str = "项目资料.md", text: str = "课程资料正文。") -> str:
@@ -501,5 +506,7 @@ def test_projects_page_is_not_shadowed_by_api(fake_agent_client: FakeAgentClient
         assert page.status_code == 200
         assert page.headers["content-type"].startswith("text/html")
         assert client.get("/projects/p1").status_code == 200
+        assert client.get("/api/projects").status_code == 401
+        login_test_client(client)
         assert client.get("/api/projects").json() == {"projects": []}
         assert client.get("/api/skills").json()["skills"][0]["id"] == "defense-deck"

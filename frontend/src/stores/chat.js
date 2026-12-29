@@ -51,7 +51,6 @@ export const useChatStore = defineStore('chat', () => {
   const agentMode = ref(localStorage.getItem(AGENT_KEY) === '1')
   const providers = ref([])
   const provider = ref(localStorage.getItem(PROVIDER_KEY) || '')
-  const adminRequired = ref(false)
   const pendingFiles = ref([])
   const uploading = ref(false)
   const steps = ref([])
@@ -103,7 +102,6 @@ export const useChatStore = defineStore('chat', () => {
       const data = await api.listProviders()
       const list = data.providers || []
       providers.value = list
-      adminRequired.value = Boolean(data.admin_required)
       const current = list.find((item) => item.id === provider.value)
       const fallback = list.find((item) => item.id === data.default_provider)
       let next = ''
@@ -338,7 +336,6 @@ export const useChatStore = defineStore('chat', () => {
     agentMode,
     providers,
     provider,
-    adminRequired,
     pendingFiles,
     uploading,
     steps,

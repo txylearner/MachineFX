@@ -32,8 +32,18 @@ class Settings(BaseSettings):
     default_provider: str = "deepseek"
     # 前端保存的供应商 Key 存放位置（服务端文件，已加入 .gitignore）
     provider_keys_path: str = "provider_keys.json"
-    # 前端修改供应商密钥时需要携带 X-Admin-Token；为空则前端密钥管理锁定
-    admin_token: SecretStr | None = None
+    # ---- 单账号登录门禁 ----
+    # 密码哈希使用标准库 scrypt（N=2^n）；默认 65536（64 MiB），不要低于 32768。
+    # 测试环境会调低以加速；生产默认无需修改。必须是 2 的幂。
+    auth_scrypt_n: int = Field(default=65536, ge=1024, le=262144)
+    # 登录会话：空闲超时（分钟）与绝对最长有效期（天）
+    auth_idle_minutes: int = Field(default=720, ge=5, le=10080)
+    auth_max_age_days: int = Field(default=7, ge=1, le=30)
+    # Cookie 的 Secure 标志：留空时按请求是否 HTTPS 自动判断；生产环境建议显式 true。
+    auth_cookie_secure: bool | None = None
+    # 同一来源 IP 在窗口内允许的登录失败次数；超过后暂时返回 429
+    login_max_attempts: int = Field(default=5, ge=1, le=50)
+    login_window_seconds: int = Field(default=900, ge=30, le=86400)
 
     # ---- 上传附件与生成产物 ----
     # 文件落盘目录（生产环境建议绝对路径，例如 /srv/chatbot/data/files）
@@ -104,16 +114,24 @@ class Settings(BaseSettings):
             raise ValueError("ollama_tool_mode 必须是 auto / json / native 之一")
         return value
 
+    @field_validator("auth_scrypt_n")
+    @classmethod
+    def _validate_auth_scrypt_n(cls, value: int) -> int:
+        if value & (value - 1):
+            raise ValueError("auth_scrypt_n 必须是 2 的幂")
+        return value
+
+    @field_validator("auth_cookie_secure", mode="before")
+    @classmethod
+    def _empty_cookie_secure_is_auto(cls, value: object) -> object:
+        if value == "":
+            return None
+        return value
+
     @property
     def api_key_value(self) -> str:
         """DeepSeek Key 的明文；未配置时为空串，绝不用于日志或响应。"""
         return self.api_key.get_secret_value() if self.api_key else ""
-
-    @property
-    def admin_token_value(self) -> str:
-        """管理员口令明文；未配置时为空串，只用于请求头比对。"""
-        return self.admin_token.get_secret_value() if self.admin_token else ""
-
 
 @lru_cache
 def get_settings() -> Settings:

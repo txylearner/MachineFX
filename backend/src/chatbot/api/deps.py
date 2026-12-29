@@ -6,13 +6,16 @@
 
 from __future__ import annotations
 
+import secrets
 from typing import Any
 
 from fastapi import Depends, Request
 
 from ..core.config import get_settings
+from ..core.exceptions import ForbiddenError, UnauthorizedError
 from ..llm.key_store import FileProviderKeyStore
 from ..llm.providers import resolve_provider
+from ..repositories.auth_repository import SQLiteAuthRepository
 from ..repositories.file_repository import SQLiteFileRepository
 from ..repositories.project_repository import SQLiteProjectRepository
 from ..repositories.search_repository import (
@@ -21,11 +24,66 @@ from ..repositories.search_repository import (
 )
 from ..repositories.session_repository import SessionRepository
 from ..services.agent_service import AgentService
+from ..services.auth_service import (
+    CSRF_HEADER_NAME,
+    SESSION_COOKIE_NAME,
+    AuthContext,
+    AuthService,
+    LoginThrottle,
+)
 from ..services.chat_service import ChatService
 from ..services.file_service import FileService
 from ..services.project_service import ProjectService
 from ..services.skill_service import SkillService
 from ..services.study_service import StudyService
+
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def get_auth_service(request: Request) -> AuthService:
+    """单账号认证服务；lifespan 已初始化，直接调用时兜底创建。"""
+    service = getattr(request.app.state, "auth_service", None)
+    if service is None:
+        settings = get_settings()
+        service = AuthService(SQLiteAuthRepository(settings.db_path), settings)
+        request.app.state.auth_service = service
+    return service
+
+
+def get_login_throttle(request: Request) -> LoginThrottle:
+    """登录失败限流器（单进程内存）；测试可以替换 app.state 里的实例。"""
+    throttle = getattr(request.app.state, "login_throttle", None)
+    if throttle is None:
+        settings = get_settings()
+        throttle = LoginThrottle(
+            settings.login_max_attempts, settings.login_window_seconds
+        )
+        request.app.state.login_throttle = throttle
+    return throttle
+
+
+def require_auth(
+    request: Request,
+    service: AuthService = Depends(get_auth_service),
+) -> AuthContext:
+    """校验登录 Cookie；未登录、过期或被撤销统一返回 401。"""
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    context = service.validate_session(token) if token else None
+    if context is None:
+        raise UnauthorizedError("未登录或登录已过期，请重新登录")
+    return context
+
+
+def require_csrf(
+    request: Request,
+    auth: AuthContext = Depends(require_auth),
+) -> None:
+    """写操作必须携带与会话绑定的 X-CSRF-Token，GET/HEAD/OPTIONS 放行。"""
+    if request.method.upper() in SAFE_METHODS:
+        return
+    provided = request.headers.get(CSRF_HEADER_NAME, "").strip()
+    if not provided or not secrets.compare_digest(provided, auth.csrf_token):
+        raise ForbiddenError("CSRF 校验失败，请刷新页面后重试")
 
 
 def get_repository(request: Request) -> SessionRepository:

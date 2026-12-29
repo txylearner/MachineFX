@@ -13,10 +13,8 @@ const emit = defineEmits(['update:show'])
 const chat = useChatStore()
 const message = useMessage()
 const drafts = reactive({})
-const adminToken = ref('')
 const busy = ref(false)
 const error = ref('')
-const TOKEN_KEY = 'chat-admin-token'
 
 function syncDrafts() {
   for (const provider of chat.providers) {
@@ -36,7 +34,6 @@ watch(
     if (!visible) return
     error.value = ''
     for (const key of Object.keys(drafts)) drafts[key] = ''
-    adminToken.value = sessionStorage.getItem(TOKEN_KEY) || ''
     await chat.loadProviders()
     syncDrafts()
   },
@@ -59,18 +56,6 @@ function placeholder(provider) {
   return provider.available ? '已配置，留空表示不修改' : '输入 API Key'
 }
 
-function requireAdmin() {
-  if (!chat.adminRequired) {
-    error.value = '服务端未配置管理员口令，API 密钥管理已锁定'
-    return false
-  }
-  if (!adminToken.value.trim()) {
-    error.value = '请填写管理员口令'
-    return false
-  }
-  return true
-}
-
 async function save() {
   if (busy.value) return
   error.value = ''
@@ -81,18 +66,12 @@ async function save() {
     message.info('没有填写新的 API Key')
     return
   }
-  if (!requireAdmin()) return
   busy.value = true
   try {
     for (const provider of pending) {
-      await api.saveProviderKey(
-        provider.id,
-        drafts[provider.id].trim(),
-        adminToken.value.trim(),
-      )
+      await api.saveProviderKey(provider.id, drafts[provider.id].trim())
       drafts[provider.id] = ''
     }
-    sessionStorage.setItem(TOKEN_KEY, adminToken.value.trim())
     await chat.loadProviders()
     message.success('API 密钥已保存')
   } catch (reason) {
@@ -105,11 +84,9 @@ async function save() {
 async function clearKey(provider) {
   if (busy.value) return
   error.value = ''
-  if (!requireAdmin()) return
   busy.value = true
   try {
-    await api.clearProviderKey(provider.id, adminToken.value.trim())
-    sessionStorage.setItem(TOKEN_KEY, adminToken.value.trim())
+    await api.clearProviderKey(provider.id)
     await chat.loadProviders()
     message.success(`${provider.label} 的界面密钥已清除`)
   } catch (reason) {
@@ -132,14 +109,11 @@ async function clearKey(provider) {
   >
     <div class="key-modal">
       <p class="lead">
-        本地 Ollama 模型无需 API Key；云端供应商的密钥只保存在服务端，任何接口都不会回显明文；保存后立即生效，并覆盖环境变量中的同名 Key。
+        云端供应商的密钥只保存在服务端，任何接口都不会回显明文；保存后立即生效，并覆盖环境变量中的同名 Key。本地 Ollama 模型无需 API Key。
       </p>
 
-      <n-alert v-if="!chat.adminRequired" type="warning" :bordered="false">
-        服务端尚未配置 CHATBOT_ADMIN_TOKEN，API 密钥管理已锁定。请先在服务端 .env 中设置管理员口令并重启服务。
-      </n-alert>
-      <n-alert v-else type="info" :bordered="false">
-        修改密钥需要管理员口令（服务端 CHATBOT_ADMIN_TOKEN）；口令只保存在当前浏览器会话中。
+      <n-alert type="info" :bordered="false">
+        修改密钥需要已登录（单账号门禁）；当前登录账号直接拥有密钥管理权限，不再输入额外口令。
       </n-alert>
 
       <div v-if="!chat.providers.length" class="empty">正在加载供应商…</div>
@@ -159,20 +133,14 @@ async function clearKey(provider) {
                 @positive-click="clearKey(provider)"
               >
                 <template #trigger>
-                  <button
-                    class="clear-btn"
-                    type="button"
-                    :disabled="busy || !chat.adminRequired"
-                  >
-                    清除
-                  </button>
+                  <button class="clear-btn" type="button" :disabled="busy">清除</button>
                 </template>
                 清除界面保存的密钥，回退到环境变量？
               </n-popconfirm>
             </div>
           </div>
           <p v-if="provider.requires_key === false" class="local-note">
-            本地模型由本机 Ollama 提供，无需 API Key；请确认 Ollama 已启动并已拉取对应模型。
+            本地模型由台式机 Ollama 提供，无需 API Key；请确认 Ollama 与隧道已启动并已拉取对应模型。
           </p>
           <n-input
             v-else
@@ -180,25 +148,13 @@ async function clearKey(provider) {
             type="password"
             show-password-on="click"
             :placeholder="placeholder(provider)"
-            :disabled="busy || !chat.adminRequired"
+            :disabled="busy"
             :maxlength="512"
             autocomplete="off"
           />
         </section>
       </div>
 
-      <div v-if="chat.adminRequired" class="admin-row">
-        <label class="admin-label" for="provider-admin-token">管理员口令</label>
-        <n-input
-          id="provider-admin-token"
-          v-model:value="adminToken"
-          type="password"
-          show-password-on="click"
-          placeholder="输入服务端 CHATBOT_ADMIN_TOKEN"
-          :disabled="busy"
-          autocomplete="off"
-        />
-      </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </div>
 
@@ -210,7 +166,7 @@ async function clearKey(provider) {
           <n-button
             type="primary"
             :loading="busy"
-            :disabled="!chat.adminRequired"
+            :disabled="!chat.providers.length"
             @click="save"
           >
             保存
@@ -316,18 +272,6 @@ async function clearKey(provider) {
 .clear-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-.admin-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.admin-label {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-2);
 }
 
 .empty {

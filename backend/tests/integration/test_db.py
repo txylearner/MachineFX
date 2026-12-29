@@ -14,6 +14,7 @@ from chatbot.app import app, create_app
 from chatbot.core.config import get_settings
 from chatbot.db.engine import dispose_engine
 from chatbot.repositories.session_repository import SQLiteSessionRepository
+from tests.auth_helpers import login_test_client
 
 
 @pytest.fixture
@@ -129,6 +130,7 @@ def test_api_keeps_history_after_restart(tmp_path, fake_client) -> None:
     app.state.model_client = fake_client
     try:
         with TestClient(app) as client:
+            login_test_client(client)
             response = client.post(
                 "/chat", json={"session_id": "u1", "message": "重启前说的话"}
             )
@@ -136,6 +138,7 @@ def test_api_keeps_history_after_restart(tmp_path, fake_client) -> None:
 
         app.state.repository = SQLiteSessionRepository(db_file)
         with TestClient(app) as client:
+            login_test_client(client)
             body = client.get("/sessions/u1/messages").json()
 
         assert [message["role"] for message in body["messages"]] == [

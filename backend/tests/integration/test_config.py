@@ -29,6 +29,12 @@ ENV_NAMES = (
     "CHATBOT_OLLAMA_MODEL",
     "CHATBOT_OLLAMA_TIMEOUT",
     "CHATBOT_OLLAMA_TOOL_MODE",
+    "CHATBOT_AUTH_SCRYPT_N",
+    "CHATBOT_AUTH_IDLE_MINUTES",
+    "CHATBOT_AUTH_MAX_AGE_DAYS",
+    "CHATBOT_AUTH_COOKIE_SECURE",
+    "CHATBOT_LOGIN_MAX_ATTEMPTS",
+    "CHATBOT_LOGIN_WINDOW_SECONDS",
 )
 
 
@@ -133,5 +139,48 @@ def test_ollama_tool_mode_override_and_validation(monkeypatch):
 def test_invalid_ollama_tool_mode_raises(monkeypatch):
     monkeypatch.setenv("CHATBOT_OLLAMA_TOOL_MODE", "unknown")
 
+    with pytest.raises(ValidationError):
+        get_settings()
+
+
+def test_auth_gate_defaults():
+    settings = get_settings()
+
+    assert settings.auth_scrypt_n == 65536
+    assert settings.auth_idle_minutes == 720
+    assert settings.auth_max_age_days == 7
+    assert settings.auth_cookie_secure is None  # 按请求协议自动判断
+    assert settings.login_max_attempts == 5
+    assert settings.login_window_seconds == 900
+
+
+def test_auth_gate_overrides_and_validation(monkeypatch):
+    monkeypatch.setenv("CHATBOT_AUTH_SCRYPT_N", "2048")
+    monkeypatch.setenv("CHATBOT_AUTH_IDLE_MINUTES", "30")
+    monkeypatch.setenv("CHATBOT_AUTH_MAX_AGE_DAYS", "2")
+    monkeypatch.setenv("CHATBOT_AUTH_COOKIE_SECURE", "true")
+    monkeypatch.setenv("CHATBOT_LOGIN_MAX_ATTEMPTS", "3")
+    monkeypatch.setenv("CHATBOT_LOGIN_WINDOW_SECONDS", "60")
+
+    settings = get_settings()
+    assert settings.auth_scrypt_n == 2048
+    assert settings.auth_idle_minutes == 30
+    assert settings.auth_max_age_days == 2
+    assert settings.auth_cookie_secure is True
+    assert settings.login_max_attempts == 3
+    assert settings.login_window_seconds == 60
+
+    monkeypatch.setenv("CHATBOT_AUTH_COOKIE_SECURE", "")
+    get_settings.cache_clear()
+    assert get_settings().auth_cookie_secure is None
+
+    monkeypatch.setenv("CHATBOT_AUTH_SCRYPT_N", "100000")  # 非 2 的幂
+    get_settings.cache_clear()
+    with pytest.raises(ValidationError):
+        get_settings()
+
+    monkeypatch.setenv("CHATBOT_AUTH_SCRYPT_N", "1024")
+    monkeypatch.setenv("CHATBOT_AUTH_MAX_AGE_DAYS", "0")
+    get_settings.cache_clear()
     with pytest.raises(ValidationError):
         get_settings()

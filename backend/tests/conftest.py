@@ -13,10 +13,10 @@ from chatbot.app import app
 from chatbot.core.config import get_settings
 from chatbot.repositories.session_repository import SQLiteSessionRepository
 from tests.harness import FakeAgentClient, FakeClient, FakeSearchRepository
+from tests.auth_helpers import login_test_client
 
 PROVIDER_ENV_NAMES = (
     "CHATBOT_DEFAULT_PROVIDER",
-    "CHATBOT_ADMIN_TOKEN",
     "CHATBOT_PROVIDER_KEYS_PATH",
     "CHATBOT_KIMI_API_KEY",
     "CHATBOT_KIMI_BASE_URL",
@@ -32,6 +32,12 @@ PROVIDER_ENV_NAMES = (
     "CHATBOT_OLLAMA_MODEL",
     "CHATBOT_OLLAMA_TIMEOUT",
     "CHATBOT_OLLAMA_TOOL_MODE",
+    "CHATBOT_AUTH_SCRYPT_N",
+    "CHATBOT_AUTH_IDLE_MINUTES",
+    "CHATBOT_AUTH_MAX_AGE_DAYS",
+    "CHATBOT_AUTH_COOKIE_SECURE",
+    "CHATBOT_LOGIN_MAX_ATTEMPTS",
+    "CHATBOT_LOGIN_WINDOW_SECONDS",
 )
 
 
@@ -42,6 +48,8 @@ def isolated_env(monkeypatch, tmp_path):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CHATBOT_API_KEY", "sk-test")
     monkeypatch.setenv("CHATBOT_DB_PATH", str(tmp_path / "chat.db"))
+    # 测试用较低 scrypt 成本加速登录；生产默认 65536，校验逻辑与格式完全相同。
+    monkeypatch.setenv("CHATBOT_AUTH_SCRYPT_N", "2048")
     monkeypatch.chdir(tmp_path)
     get_settings.cache_clear()
     yield
@@ -54,8 +62,8 @@ def fake_client() -> FakeClient:
 
 
 @pytest.fixture
-def api(fake_client, tmp_path):
-    """带上假模型和独立仓库的 TestClient，每条用例互不影响。"""
+def anon_api(fake_client, tmp_path):
+    """未登录的 TestClient：用于验证门禁、CSRF 与登录流程。"""
     app.state.repository = SQLiteSessionRepository(tmp_path / "chat.db")
     app.state.model_client = fake_client
     app.state.model_clients = {}
@@ -66,6 +74,16 @@ def api(fake_client, tmp_path):
     app.state.model_clients = {}
     app.state.provider_key_store = None
     app.state.repository = None
+    app.state.auth_service = None
+    app.state.auth_repository = None
+    app.state.login_throttle = None
+
+
+@pytest.fixture
+def api(anon_api):
+    """默认已登录的 TestClient；现有业务用例直接复用，登录由真实接口完成。"""
+    login_test_client(anon_api)
+    return anon_api
 
 
 @pytest.fixture
@@ -90,6 +108,7 @@ def agent_api(fake_agent_client, fake_search, tmp_path):
     app.state.search_repository = None
     app.dependency_overrides[get_search_repository] = lambda: fake_search
     with TestClient(app) as client:
+        login_test_client(client)
         yield client
     app.dependency_overrides.clear()
     app.state.model_client = None
@@ -97,3 +116,6 @@ def agent_api(fake_agent_client, fake_search, tmp_path):
     app.state.provider_key_store = None
     app.state.repository = None
     app.state.search_repository = None
+    app.state.auth_service = None
+    app.state.auth_repository = None
+    app.state.login_throttle = None

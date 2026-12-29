@@ -76,7 +76,6 @@ class ProviderInfo(BaseModel):
 class ProvidersResponse(BaseModel):
     default_provider: str
     providers: list[ProviderInfo]
-    admin_required: bool = False
 
 
 class ProviderKeyRequest(BaseModel):

@@ -11,9 +11,12 @@ class ChatbotError(Exception):
 
     status_code = 500
 
-    def __init__(self, message: str) -> None:
+    def __init__(
+        self, message: str, *, headers: dict[str, str] | None = None
+    ) -> None:
         super().__init__(message)
         self.message = message
+        self.headers = headers
 
 
 class EmptyFieldError(ChatbotError):
@@ -35,15 +38,33 @@ class ProviderKeyNotSupportedError(ChatbotError):
 
 
 class UnauthorizedError(ChatbotError):
-    """需要管理员口令，但请求没有提供或提供错误。"""
+    """未登录、登录已过期，或登录凭据不正确。"""
 
     status_code = 401
 
 
 class ForbiddenError(ChatbotError):
-    """当前配置或来源不允许执行该敏感操作。"""
+    """已登录，但缺少 CSRF 令牌或不允许执行该操作。"""
 
     status_code = 403
+
+
+class TooManyRequestsError(ChatbotError):
+    """登录失败次数过多，短暂拒绝继续尝试。"""
+
+    status_code = 429
+
+
+class PasswordPolicyError(ChatbotError):
+    """新密码不符合长度或可用性要求。"""
+
+    status_code = 400
+
+
+class InvalidPasswordError(ChatbotError):
+    """修改密码时提供的当前密码不正确。"""
+
+    status_code = 400
 
 
 class InvalidUploadError(ChatbotError):

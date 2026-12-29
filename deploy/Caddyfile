@@ -1,12 +1,8 @@
 # managed-by: chatbot-deploy
-# 本文件是模板；真实域名、Basic Auth 用户名和 bcrypt 哈希由
-# deploy/configure-caddy.sh 生成到 /etc/caddy/Caddyfile，不要把真实哈希提交到仓库。
+# 本文件是模板；真实域名由 deploy/configure-caddy.sh 生成到 /etc/caddy/Caddyfile。
+# 访问控制由应用自身的单账号登录门禁负责（HttpOnly Cookie + CSRF）；
+# Caddy 只负责 HTTPS 自动证书、安全响应头与反向代理，不再使用 Basic Auth。
 __DOMAIN__ {
-    # 临时试验账号：应用内账号系统上线前，用 Basic Auth 保护整个站点与 API。
-    basic_auth {
-        __BASIC_USER__ __BASIC_HASH__
-    }
-
     reverse_proxy 127.0.0.1:8000 {
         # /chat/stream 是纯文本流式响应，立即刷新，避免被代理缓冲。
         flush_interval -1
