@@ -3,7 +3,9 @@
   "scope": "方案 A 单账号登录门禁（feat/single-account-login，基线 cb1cd42）",
   "production_deployment": {
     "deployed": false,
-    "note": "本分支尚未合并/部署线上；线上上一版为 52d8bcc，本次未操作线上服务器"
+    "note": "复核/合并前本分支尚未部署；PR #33 已合并为 main 的 8156704，线上仍为上一版 52d8bcc，本次未操作线上服务器",
+    "merged": true,
+    "merge_commit_sha": "8156704eb9a96c736158d0a3e62baf258fca3b79"
   },
   "offline_tests": {
     "command": "backend/.venv/Scripts/python.exe -m pytest -o addopts='' -q",
