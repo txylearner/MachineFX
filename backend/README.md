@@ -3,6 +3,7 @@
 第 2 次作业是命令行聊天机器人，第 3 次把它改造成 HTTP 服务，第 4 次把会话搬进 SQLite 并按分层架构拆分，
 第 5 次用 SQLAlchemy 2.x ORM 接管数据库访问，一轮对话写进同一个事务，并支持按关键词查历史消息；
 第 6 次只做工程整理：后端整体搬进 `backend/`，仓库根另建一个空的 Vue 3 前端工程（见根目录 README）。
+2026-12-29 新增**单账号登录门禁（方案 A）**：唯一本地账号由 CLI 创建/重置，业务 API 与接口文档需登录；写操作需 CSRF；旧的 Basic Auth / `X-Admin-Token` 由应用登录取代。
 
 > **本目录是后端项目**：`pytest`、`uvicorn`、`scripts/build_frontend.py` 等命令都必须在 `backend/` 目录下执行。
 > `.env`、`chat.db`、`src/chatbot/static/` 都是相对当前工作目录或包目录解析的。
@@ -18,7 +19,7 @@
 | 一轮对话的用户消息与助手回复写在同一事务 | `services/chat_service.py` + `append_turn()` |
 | 历史消息按关键词查询（ORM 查询表达式） | `api/sessions.py`、`repositories/session_repository.py` |
 | 网页里能搜历史消息 | `webui/js/app.js` + `search-bar` 样式 |
-| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 199 个用例（含 P0 项目/Skill/检查/交付包、安全回归、本地 Ollama 接入、R1 受约束 JSON 工具适配器与 FAIL/无交付物导出保护） |
+| 离线测试：旧数据可读、事务回滚、关键词查询 | `tests/` 共 215 个用例（含 P0 项目/Skill/检查/交付包、登录门禁、安全回归、本地 Ollama 接入、R1 受约束 JSON 工具适配器与 FAIL/无交付物导出保护） |
 | README 说明模型与数据表的对应关系，并给出 ORM 查询对应的 SQL | 本文「数据库」一节 |
 
 ## 功能
@@ -28,10 +29,10 @@
 - `GET /sessions`、`GET /sessions/overview`、`GET /sessions/{id}/messages`、`DELETE /sessions/{id}`
 - `GET /sessions/{id}/messages?keyword=` 按关键词查历史（只查当前会话，顺序与原历史一致）
 - `POST /study/word` 学习功能：英语单词讲解
+- **单账号登录门禁**：`/auth/login`、`/auth/status` 公开；其余业务接口与 `/docs` 需登录；写操作需 `X-CSRF-Token`；登录限流、会话过期、退出/改密/重置撤销会话；**无注册入口/接口**
 - 多模型切换：`/chat`、`/chat/stream`、`/agent`、`/study/word` 支持可选 `provider`
-  （`deepseek / kimi / glm / qwen / ollama`，模板默认 DeepSeek；本机 `.env` 已改 `ollama`）；`GET /providers` 返回可用状态且不含密钥/base_url；本地 Ollama 免 Key
   （`deepseek / kimi / glm / qwen / ollama`，默认 DeepSeek）；`GET /providers` 返回可用状态且不含密钥/base_url；本地 Ollama 免 Key
-- 前端「API 密钥」弹窗：按供应商填写 / 清除 Key，服务端保存、只写不回显；写入需管理员口令
+- 前端「API 密钥」弹窗：按供应商填写 / 清除 Key，服务端保存、只写不回显；登录后的唯一账号直接管理，不再需要管理员口令
 - 本地 Ollama（第 5 个可选供应商）：OpenAI 兼容接口、无需 API Key、独立超时与明确不可用错误；R1 的思考内容不混入回答；历史按 `CHATBOT_MAX_HISTORY` 截断；云端四家保留作回退；**R1 原生 tool calling 不可用，由应用层受约束 JSON 工具适配器（`CHATBOT_OLLAMA_TOOL_MODE`）调用同一批固定工具；`qwen3:8b` 走原生 tools 回退**
 - 附件与 Agent 产物：上传 `.txt/.md/.docx` 提取上下文，`create_docx / create_pptx / create_pdf / create_xlsx` 生成可下载文件
 - 会话与消息写入 SQLite，服务重启后历史仍在
@@ -41,7 +42,7 @@
 - **P0 项目交付工作台**：`projects` / `runs` 新表、内置 `defense-deck@1.0.0` 声明式 Skill、项目创建/详情/运行、5 项确定性检查、交付包 zip 导出；**检查 FAIL 或无交付物时禁止导出（404）**（详见下文「P0 项目交付工作台」）
 - 旧版单文件页（`frontend/dist` 缺失时的兜底，由 `backend/webui/` 构建）保留中英文切换、
   背景颜色与鲸鱼娘图标，详见「旧版兜底页」一节
-- 199 个离线测试（单元 90 + 集成 109）
+- 215 个离线测试（单元 97 + 集成 118）
 
 ## 第八次作业新增：Agent 与搜索
 
@@ -78,7 +79,7 @@
 ### 测试
 
 ```powershell
-python -m pytest -q                 # 199 条，全部离线
+python -m pytest -q                 # 215 条，全部离线
 python -m pytest tests/unit -q      # 循环与搜索归一化
 python -m pytest tests/integration -q
 ```
@@ -90,20 +91,38 @@ python -m pytest tests/integration -q
 
 ### 接口前缀
 
-所有接口额外挂在 `/api` 下（`/api/agent`、`/api/sessions` …，`include_in_schema=False`），
-前端开发代理与生产托管共用同一个 base，Vite 不需要 rewrite。
+业务接口在根路径与 `/api` 下都可访问（兼容旧脚本/旧页面）：根路径挂载 `include_in_schema=False`，`/api` 是规范路径；两套挂载都套用同一组登录 + CSRF 依赖，不能只拦 `/api`。
+前端开发代理与生产托管共用 `/api`，Vite 不需要 rewrite。P0 的 `/projects`、`/skills` 接口只挂 `/api`。
+
+## 单账号登录门禁（方案 A）
+
+- **唯一账号，无注册**：`auth_account` 表用 `CHECK (id = 1)` 限制单行；没有注册/建号/用户管理 API。只能在 `backend` 目录用 CLI 管理：
+  - `python -m chatbot.cli.account init [--username admin]`：创建账号（隐藏输入，至少 12 位；已存在会报错）
+  - `python -m chatbot.cli.account reset-password`：重置密码并撤销全部会话
+  - `python -m chatbot.cli.account status`：查看是否已初始化
+- **密码与登录态**：
+  - 密码用标准库 **scrypt** 哈希（默认 N=65536、r=8、p=1，随机盐，哈希串记录参数）；不引入第三方密码库。
+  - 登录成功生成随机令牌放入 `mfx_session` Cookie：HttpOnly、SameSite=Lax、Path=/；生产环境 `CHATBOT_AUTH_COOKIE_SECURE=true` 时带 Secure（留空时按请求是否 HTTPS 自动判断）。
+  - 数据库 `auth_sessions` 只存令牌 SHA-256 与 CSRF Token、时间；会话默认空闲 12 小时 / 最长 7 天；登录时轮换旧 Cookie 对应会话；退出撤销当前会话；改密、CLI 重置撤销全部会话。
+- **CSRF**：除登录外的写请求（chat、stream、agent、上传、删除会话、Key 管理、退出、改密）必须带 `X-CSRF-Token`；令牌由登录响应/ `GET /auth/me` 返回，前端只存内存。GET/HEAD/OPTIONS 不要求。
+- **登录限流**：按真实客户端 IP 计数（systemd 显式信任本机 Caddy 的 `X-Forwarded-For`）；默认 15 分钟最多 5 次失败，超过返回 429 + `Retry-After`，正确密码在窗口内也会被拒；成功登录重置计数。每次尝试在校验前用 `begin()` 原子预占名额，并发无法绕过；活动键上限 4096；改密“当前密码”失败用独立 key 同样限流。单进程内存实现，重启清零。
+- **凭证版本与原子撤销**：`auth_account.credential_version` 在改密/重置时与“更新哈希 + 删除全部会话”同一事务递增；`auth_sessions` 绑定创建时版本，校验与建会话都要版本一致，并发改密后旧会话失效、旧密码登录失败。
+- **请求体限制**：ASGI 入口在鉴权/JSON 解析前限制请求体（认证接口 16 KiB，其它默认 12 MiB）；`413 {"detail":"请求体过大"}`，chunked 也只缓冲到上限。
+- **防护细节**：用户名/密码错误统一 `用户名或密码不正确`；不存在账号时也做一次 scrypt 以均衡耗时；修改密码要求当前密码并撤销全部会话；422 校验错误统一剥离 `input`，不回显提交的密码/API Key。
+- **公开入口**：`GET /api/health`、`GET /api/auth/status`、`POST /api/auth/login`、登录页与静态资源；其余业务接口与 `/docs`、`/openapi.json` 均需登录。文档只读（Swagger UI 不启用 Try it out），未登录返回 401。
+- **数据边界**：方案 A 登录后访问原有全部会话、文件、项目与交付包；没有多用户/owner 隔离、没有 MFA/审计日志/自助找回；服务器 root、`chat.db` 与备份仍可读取数据。详见 `docs/security-audit-2026-12-29-single-account-auth.md`。
+- **响应头**：除 `/assets/` 静态资源外，所有响应（业务接口、根路径 API、登录页、文档页）统一 `Cache-Control: no-store`。
 
 ## 前端 API 密钥管理
 
 - 顶栏「API 密钥」弹窗通过 `PUT /providers/{provider_id}/key` 保存、`DELETE` 清除；
-  `GET /providers` 额外返回 `key_source`（`runtime` / `env` / `null`）、`requires_key` 与 `admin_required`，不返回任何 Key 或 base_url。
+  `GET /providers` 额外返回 `key_source`（`runtime` / `env` / `null`）与 `requires_key`，不返回任何 Key 或 base_url。
 - 本地 `ollama` 的 `requires_key=false`、`key_source=null`；对它调用保存/清除 Key 返回 400（“本地 Ollama 无需 API Key，不能保存或清除密钥”），
   `FileProviderKeyStore` 也拒绝保存并在读取旧文件时忽略 `ollama` 项。
 - 前端保存的 Key 落在 `CHATBOT_PROVIDER_KEYS_PATH`（默认 `provider_keys.json`，已加入 `.gitignore`，
   以 0600 权限写入）；运行时 Key 优先于环境变量，清除后回退到环境变量。
-- 写入保护：必须先在服务端 `.env` 设置 `CHATBOT_ADMIN_TOKEN`，并在请求头携带
-  `X-Admin-Token`。未配置口令时返回 403（前端锁定），口令缺失或错误返回 401。
-- 公网部署必须使用 HTTPS；管理员口令只放服务端 `.env`，不要写进文档或截图。
+- 写入保护：`/providers/{id}/key` 属于受保护路由，要求“已登录 + CSRF Token”；不再使用 `CHATBOT_ADMIN_TOKEN` / `X-Admin-Token`。未登录 401，缺 CSRF 403。
+- 公网部署必须使用 HTTPS；登录密码只由管理员在服务器 CLI 输入，不写入文档、页面或仓库。
 
 ## 本地 Ollama（可选第 5 个供应商）
 
@@ -162,7 +181,7 @@ python -m pytest tests/integration -q
 ### 关键边界
 
 - 项目不可编辑、删除、归档，不可追加/移除资料；每次运行独立、不继承历史；**运行不写聊天会话/消息**（不会出现在“会话”列表，删除聊天会话不影响项目产物下载）；`runs` 不保存完整 system prompt 或模型原始输出。
-- 共享工作区：无 owner/成员/权限，任何站点访问者都能查看、运行与导出全部项目（公网依赖 Caddy Basic Auth）。
+- 单账号共享空间：唯一登录账号可查看、运行与导出全部项目；没有 owner/成员/权限隔离；未登录访客无法访问（应用登录 + CSRF）。
 - 检查是启发式规则，不验证事实真伪、引用支持、版权、隐私与排版；`待补充` 会触发 WARN（真实 E2E 为 16 处），不是运行失败；交付包哈希只证明包内文件未改动。**导出保护**只拦 FAIL 或无交付物，WARN 与“要点缺失”仍可导出，不能把“可导出”当“内容已正确”。
 - 本地 R1 适配器下的运行可能“页数对、要点空”：结构检查只看页数与标题关键词仍 PASS；这是检查边界，已写入设计说明书 6.6/第 10 章与交接文档，需人工补齐。
 - 5 项检查、6 项未检查项、交付包结构与项目页证据见 `docs/evidence/README.md` 与设计说明书 6.5 / 9.3。
@@ -203,8 +222,15 @@ CHATBOT_QWEN_API_KEY=
 # CHATBOT_OLLAMA_MODEL=deepseek-r1:8b
 # CHATBOT_OLLAMA_TIMEOUT=180
 # CHATBOT_OLLAMA_TOOL_MODE=auto   # auto=R1 走受约束 JSON 适配器、qwen3 走原生 tools；可设 json/native 强制
-CHATBOT_ADMIN_TOKEN=
 CHATBOT_PROVIDER_KEYS_PATH=provider_keys.json
+
+# 单账号登录门禁：账号由 CLI 创建/重置，不在 .env 中设置
+# 生产 HTTPS 显式要求 Cookie Secure；本机 HTTP 调试可留空自动判断
+# CHATBOT_AUTH_COOKIE_SECURE=true
+CHATBOT_AUTH_IDLE_MINUTES=720
+CHATBOT_AUTH_MAX_AGE_DAYS=7
+CHATBOT_LOGIN_MAX_ATTEMPTS=5
+CHATBOT_LOGIN_WINDOW_SECONDS=900
 ~~~
 
 ## 启动服务
@@ -213,9 +239,10 @@ CHATBOT_PROVIDER_KEYS_PATH=provider_keys.json
 python -m uvicorn chatbot.app:app --reload --port 8000
 ~~~
 
-- 浏览器打开 <http://127.0.0.1:8000/> 就是**聊天界面**
-- <http://127.0.0.1:8000/docs> 是接口文档，可以点 **Try it out** 逐个调试
-- 健康检查：<http://127.0.0.1:8000/health>
+- 首次启动前/后先在 `backend` 目录创建唯一登录账号：`python -m chatbot.cli.account init`（不重启也可立即登录）
+- 浏览器打开 <http://127.0.0.1:8000/> 会进入**登录页**，登录后才是聊天界面；未登录直接访问业务接口返回 401
+- <http://127.0.0.1:8000/docs> 是接口文档，**需先登录**；为安全起见是只读参考，未启用 **Try it out**
+- 健康检查：<http://127.0.0.1:8000/health>（公开）；`GET /api/auth/status` 公开，只返回账号是否已初始化
 
 首次启动会在当前目录自动创建 `chat.db` 并建表，不需要手动执行任何 SQL。
 如果目录里已经有一个第 4 次作业留下的 `chat.db`，它会**原样继续用**，旧聊天记录照样能读。
@@ -482,6 +509,11 @@ python scripts/build_frontend.py --check
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
+| GET | `/auth/status` | 公开：登录账号是否已初始化（不返回用户名） |
+| POST | `/auth/login` | 公开：登录，设置 HttpOnly Cookie，返回 CSRF Token |
+| GET | `/auth/me` | 需登录：当前用户名与 CSRF Token |
+| POST | `/auth/logout` | 需登录 + CSRF：撤销当前会话 |
+| POST | `/auth/change-password` | 需登录 + CSRF：修改密码并撤销全部会话 |
 | POST | `/chat` | 一问一答，返回完整回复 |
 | POST | `/chat/stream` | 一问一答，逐块返回纯文本 |
 | GET | `/sessions` | 会话 ID 列表 |
@@ -490,8 +522,8 @@ python scripts/build_frontend.py --check
 | DELETE | `/sessions/{session_id}` | 清空该会话 |
 | POST | `/study/word` | 学习功能：单词讲解 |
 | GET | `/providers` | 模型供应商、默认供应商与可用状态（不返回 Key/base_url） |
-| PUT | `/providers/{provider_id}/key` | 保存某供应商的界面 Key（需 `X-Admin-Token`，响应不回显） |
-| DELETE | `/providers/{provider_id}/key` | 清除界面 Key，回退到环境变量（需 `X-Admin-Token`） |
+| PUT | `/providers/{provider_id}/key` | 保存某供应商的界面 Key（需登录 + CSRF，响应不回显） |
+| DELETE | `/providers/{provider_id}/key` | 清除界面 Key，回退到环境变量（需登录 + CSRF） |
 | POST | `/files` | 上传附件 `.txt/.md/.docx`（multipart `file`），返回文件元数据 |
 | GET | `/files/{file_id}/download` | 下载上传附件或 Agent 生成的文档 |
 | GET | `/health` | 健康检查 |
@@ -502,7 +534,7 @@ python scripts/build_frontend.py --check
 | POST | `/api/projects/{project_id}/run` | P0：运行一次项目（仅挂 `/api`） |
 | GET | `/api/projects/{project_id}/export` | P0：导出交付包 zip（仅挂 `/api`，`run_id?`） |
 
-P0 项目/技能接口只挂 `/api`；其余接口仍同时挂根路径与 `/api`。
+P0 项目/技能接口只挂 `/api`；其余业务接口仍同时挂根路径与 `/api`，两套挂载都要求登录与 CSRF。规范前缀是 `/api`（OpenAPI 只展示 `/api` 路径）；`/health`、`/auth/status`、`/auth/login` 公开，`/docs`、`/openapi.json` 需登录。
 
 ### 1. 普通对话
 
@@ -566,7 +598,12 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `CHATBOT_DEFAULT_PROVIDER` | `deepseek` | 请求未传 `provider` 时使用的供应商：`deepseek / kimi / glm / qwen / ollama`；模板默认 DeepSeek，本机 `.env` 已改 `ollama`（未提交） |
-| `CHATBOT_ADMIN_TOKEN` | 无 | 前端修改供应商 Key 的管理员口令；为空时密钥管理锁定 |
+| `CHATBOT_AUTH_SCRYPT_N` | `65536` | 密码 scrypt 的 N 参数（必须为 2 的幂，1024–262144；默认约 64 MiB）；不建议调低；哈希串会记录实际参数，升级参数后旧密码仍可校验 |
+| `CHATBOT_AUTH_IDLE_MINUTES` | `720` | 登录会话空闲超时（分钟，5–10080） |
+| `CHATBOT_AUTH_MAX_AGE_DAYS` | `7` | 登录会话绝对最长有效期（天，1–30） |
+| `CHATBOT_AUTH_COOKIE_SECURE` | 留空（自动） | `true` 强制 Cookie `Secure`；留空时按请求是否 HTTPS 自动判断；生产模板显式 `true` |
+| `CHATBOT_LOGIN_MAX_ATTEMPTS` | `5` | 同一来源 IP 在窗口内允许的登录失败次数（1–50） |
+| `CHATBOT_LOGIN_WINDOW_SECONDS` | `900` | 登录限流窗口（秒，30–86400）；超过失败上限后返回 429 + `Retry-After` |
 | `CHATBOT_PROVIDER_KEYS_PATH` | `provider_keys.json` | 前端保存的 Key 持久化文件路径（服务端文件，禁止提交） |
 | `CHATBOT_API_KEY` | 无 | DeepSeek API Key；Agent 搜索也使用它，不填则 DeepSeek 不可用 |
 | `CHATBOT_BASE_URL` | `https://api.deepseek.com` | OpenAI 兼容接口地址 |
@@ -592,9 +629,10 @@ curl.exe -s -X POST http://127.0.0.1:8000/study/word -H "Content-Type: applicati
 python -m pytest -q
 ~~~
 
-199 个用例全部离线（单元 90 + 集成 109）：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，
-不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。其中 P0 45 个（Skill 22、上下文 5、检查/交付包 7、工具白名单 3、项目 API 8）；本地 Ollama 首轮新增 25 个（供应商/配置/密钥、历史裁剪、思考标签过滤、错误映射与就绪检查、本地流式/不可用错误、项目默认本地 provider）；本轮新增 14 个：本地 R1 适配器单元 8（`tests/unit/test_local_tool_adapter.py`：选择逻辑、决策流、缺参修复、项目顺序执行与确定性收口、未授权拒绝、失败与超轮次、schema）、集成 6（R1 `/agent` 适配器 1、qwen3 原生回退 1、`TOOL_MODE` 配置 2、FAIL/无交付物导出 404 1、WARN 可导出 1）。
-不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。其中 P0 新增 45 个（Skill 22、上下文 5、检查/交付包 7、工具白名单 3、项目 API 8）；本地 Ollama 接入新增 25 个（供应商/配置/密钥、历史裁剪、思考标签过滤、错误映射与就绪检查、本地流式/不可用错误、项目默认本地 provider）。
+**215 个用例全部离线**（单元 97 + 集成 118）：按 provider 注入的假模型客户端 + `TestClient` + `tmp_path` 临时数据库，不联网、不需要真实 Key，也不会碰开发者本地的 `.env` 和 `chat.db`。
+
+- 登录门禁本轮净增 16 个（新增 18、移除 2 个旧管理员口令测试）：哈希/策略/账号生命周期/凭证版本原子撤销/限流原子预占/CLI 单元 7；Cookie 标志、CSRF、登录限流、改密限流与撤销、会话过期、凭证版本校验、公开/受保护端点矩阵、无注册入口、422 不回显密码/Key、超大登录体 413（Content-Length 与 chunked）等集成 9；配置默认值/校验 2。`api` / `agent_api` / 项目 / 供应商测试夹具改为真实登录后携带 Cookie 与 CSRF 头。
+- P0 45 个（Skill 22、上下文 5、检查/交付包 7、工具白名单 3、项目 API 8）；本地 Ollama 首轮新增 25 个；R1 适配器与导出保护新增 14 个（单元 8 + 集成 6）。历史基线 160 → 本地 Ollama 185 → R1 与导出保护 199 → 本轮登录门禁 **215**。
 
 ## 性能实测（可选）
 
@@ -619,14 +657,16 @@ python scripts/benchmark_performance.py --warmup
 | `tests/test_api_sessions.py` | 会话列表、消息记录、清空后 404、不存在的会话 404 |
 | `tests/test_api_stream.py` | 模型收到 `stream=True`、流式内容正确、流式回复写入历史 |
 | `tests/test_api_overview.py` | 概览为空、消息数与首条提问、最近会话排前面 |
-| `tests/test_web_ui.py` | 首页可访问、页面已内联压缩、源码路径 404、不泄露 Key、文档未被挡 |
+| `tests/integration/test_web_ui.py` | 首页/登录页可访问、深链回退、不泄露 Key、健康公开、文档未登录 401 / 登录后可读且 OpenAPI 含 auth、无注册路径 |
 | `tests/test_config.py` | 配置默认值、温度越界、Key 不明文 |
 | `tests/test_llm.py` | 传给模型的参数 |
 | `tests/unit/test_providers.py` | 供应商注册表、默认值、未知/未配置错误、构造对应 base_url/Key 的客户端 |
 | `tests/unit/test_providers.py` | 供应商注册表、默认值、本地免 Key/忽略 Key 覆盖/独立超时、未知/未配置错误、构造对应 base_url/Key 的客户端 |
 | `tests/integration/test_providers.py` | `/providers` 目录（含本地项与 `requires_key`）、云端四家+本地路由、默认供应商、切换后共享历史、未知 400 / 未配置 503、`/api` 别名 |
 | `tests/unit/test_provider_keys.py` | 密钥文件持久化、未知供应商 / 空 Key / 本地供应商拒绝、快照隔离、损坏文件显式报错 |
-| `tests/integration/test_provider_keys.py` | 管理员口令 401 / 未配置 403、保存与清除、运行时优先于环境变量、Key 不回显、本地 Key 保存/清除 400、持久化与路由联动 |
+| `tests/integration/test_provider_keys.py` | 登录态下保存与清除、运行时优先于环境变量、Key 不回显、本地 Key 保存/清除 400、持久化与路由联动（登录/CSRF 门禁在 `test_auth.py` 覆盖） |
+| `tests/unit/test_auth_service.py` | scrypt 哈希与篡改、密码/用户名策略、单账号生命周期、重置撤销会话、登录限流窗口/重置/隔离、CLI init/status/reset 与弱密码拒绝 |
+| `tests/integration/test_auth.py` | 公开端点与全业务路由 401、根路径/API 双挂载、无注册入口、Cookie 标志、登录失败通用错误、429 限流、CSRF（聊天/上传/Key/退出）、空闲与绝对过期、改密策略/限流/撤销、422 不回显密码与 API Key |
 | `tests/unit/test_local_chat.py` | `trim_history` 轮数裁剪、`ThinkTagFilter`/`strip_think_tags` 跨分片与未闭合处理、本地/云端错误映射、`ensure_local_model_ready` 检查 |
 | `tests/integration/test_local_ollama.py` | 本地免 Key 的 `/chat` 与 `/chat/stream`、`/providers` 本地项、默认供应商可切本地、本地不可用 503 与云端回退、流式预检、聊天与 Agent 历史截断、R1 `/agent` 走 JSON 适配器（无原生 tools）、qwen3 回退走原生 tools |
 | `tests/unit/test_local_tool_adapter.py` | 本地 R1 适配器：`should_use_local_json_tools` 选择、通用决策流、缺参修复、项目白名单顺序执行与确定性清单收口、未授权工具拒绝、非法 JSON/失败重试、超轮次收口、tool-only schema |
@@ -654,8 +694,11 @@ python -m chatbot
 - API 响应里只有 `session_id`、`reply`、`role`、`content`，不含 Key
 - 多模型的 Key 来自服务端环境变量或前端保存的运行时文件；`/providers` 只返回
   `id/label/model/available/is_default/key_source/requires_key`，前端只能传供应商 ID，不能指定任意 `base_url`；本地 Ollama 免 Key 且不返回/不回显 base_url
-- 前端写 Key 的接口必须携带管理员口令；`provider_keys.json`（含明文 Key）已被忽略且以 0600 权限写入，
+- 登录门禁：唯一账号只在服务器 CLI 创建/重置（无注册接口/默认密码）；密码用 scrypt 哈希；会话 Cookie 为 HttpOnly + SameSite=Lax（生产 Secure）；登录、改密“当前密码”尝试均有限流；退出/改密/重置撤销会话；写接口需 CSRF。详见 `docs/security-audit-2026-12-29-single-account-auth.md`
+- 业务接口和 `/docs` 全部要求登录（含根路径 API 别名与旧静态页面的接口调用）；422 校验错误不回显提交的密码/API Key；访问未登录接口返回 401
+- 写 Key 的接口要求“已登录 + CSRF Token”（不再有 `X-Admin-Token`）；`provider_keys.json`（含明文 Key）已被忽略且以 0600 权限写入，
   不要提交、不要放进公开备份；公网必须走 HTTPS
+- 方案 A 登录后访问全部数据：没有多用户/owner 隔离、MFA、审计日志或自助找回；服务器 root、数据库与备份仍可读
 - 上传只接受 `.txt/.md/.docx` 并限制大小/字符数；`.docx` 先检查压缩包解压体积；生成的产物不执行模型代码
 - 上传与生成的文件保存在 `CHATBOT_FILES_DIR`，下载统一经 `/files/{id}/download`；备份归档含明文业务数据，请妥善保管
 - 数据库文件（`*.db`）已被 `.gitignore` 忽略
@@ -678,6 +721,20 @@ python -m chatbot
 **`[Errno 10048] address already in use`**
 
 8000 端口被占用，换一个：`--port 8001`。
+
+**登录页提示账号未初始化 / 登录返回 503**
+
+在 `backend/` 目录执行 `python -m chatbot.cli.account init`（密码隐藏输入，至少 12 位）；无需重启服务。若忘记密码执行 `reset-password`，会撤销全部登录会话。
+
+**登录返回 401 / 429 / 写操作 403 CSRF**
+
+- 401：检查是否已正确登录、Cookie 是否被浏览器拦截；生产 HTTPS 下 `.env` 应为 `CHATBOT_AUTH_COOKIE_SECURE=true`。
+- 429：来源 IP 在窗口内失败次数过多（登录与改密分开计数），等待窗口结束或重启服务清空内存计数；不要用脚本反复试密码。
+- 403 CSRF：刷新页面后重试；重新登录后旧标签页的 CSRF Token 会失效。
+
+**`/docs` 返回 401**
+
+接口文档已纳入登录门禁；先登录，再从浏览器访问。文档为只读，不启用 Try it out。
 
 **改了 webui/ 但页面没变**
 

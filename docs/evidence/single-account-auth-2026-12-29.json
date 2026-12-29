@@ -1,0 +1,186 @@
+{
+  "date": "2026-12-29",
+  "scope": "方案 A 单账号登录门禁（feat/single-account-login，基线 cb1cd42）",
+  "production_deployment": {
+    "deployed": false,
+    "note": "本分支尚未合并/部署线上；线上上一版为 52d8bcc，本次未操作线上服务器"
+  },
+  "offline_tests": {
+    "command": "backend/.venv/Scripts/python.exe -m pytest -o addopts='' -q",
+    "result": "215 passed, 1 warning in 24.47s",
+    "unit": 97,
+    "integration": 118,
+    "auth_tests_added": 18,
+    "legacy_admin_token_tests_removed": 2,
+    "notes": "测试用 CHATBOT_AUTH_SCRYPT_N=2048 加速；生产默认 65536；warning 为 Starlette httpx 弃用提示"
+  },
+  "frontend_build": {
+    "command": "npm run build",
+    "result": "passed",
+    "modules": 4438,
+    "time_seconds": 2.05,
+    "entry": "assets/index-BFJwT1jy.js",
+    "notes": "包含 LoginView、ChangePasswordModal、auth store、CSRF 客户端与路由守卫"
+  },
+  "local_http_smoke": {
+    "environment": "isolated SQLite/files under local temp; 127.0.0.1:18774; loopback; not production",
+    "public_health": 200,
+    "auth_status_authenticated": 200,
+    "anonymous_sessions": 401,
+    "anonymous_sessions_cache_control": "no-store",
+    "anonymous_docs": 401,
+    "oversized_login_body": 413,
+    "oversized_login_body_detail": "请求体过大",
+    "overlong_password": 422,
+    "overlong_password_echoed": false,
+    "validation_error_has_input_field": false,
+    "login": 200,
+    "cookie_flags": {
+      "httponly": true,
+      "samesite": "Lax",
+      "secure_under_local_http": false,
+      "max_age_seconds": 604800,
+      "session_token_in_response_body": false
+    },
+    "auth_me": 200,
+    "authed_projects": 200,
+    "chat_without_csrf": 403,
+    "overlong_api_key": 422,
+    "overlong_api_key_echoed": false,
+    "logout": 200,
+    "after_logout_me": 401,
+    "auth_tables": {
+      "auth_account_columns": [
+        "id",
+        "username",
+        "password_hash",
+        "created_at",
+        "updated_at",
+        "password_changed_at",
+        "credential_version"
+      ],
+      "auth_sessions_columns": [
+        "token_hash",
+        "account_id",
+        "csrf_token",
+        "created_at",
+        "last_seen_at",
+        "expires_at",
+        "credential_version"
+      ]
+    }
+  },
+  "browser_walkthrough": {
+    "browser": "headless Microsoft Edge (isolated temporary profile) via local CDP",
+    "environment": "127.0.0.1:18774, isolated database, temporary test account; password not recorded",
+    "checks": [
+      {
+        "name": "login_page_renders",
+        "result": "passed",
+        "detail": "no registration link; build entry index-BFJwT1jy.js"
+      },
+      {
+        "name": "wrong_password",
+        "result": "passed",
+        "detail": "shows 用户名或密码不正确; stays on /login"
+      },
+      {
+        "name": "login_success",
+        "result": "passed",
+        "detail": "enters /chat/<uuid>; shows username, API key, change-password, logout controls; document.cookie empty"
+      },
+      {
+        "name": "api_key_modal_no_admin_token",
+        "result": "passed",
+        "detail": "no 管理员口令 input and no CHATBOT_ADMIN_TOKEN text"
+      },
+      {
+        "name": "change_password_validation",
+        "result": "passed",
+        "detail": "wrong current password shows error and keeps session"
+      },
+      {
+        "name": "change_password_success",
+        "result": "passed",
+        "detail": "redirects to /login?changed=1; old session me=401; success alert; 0 duplicate toasts"
+      },
+      {
+        "name": "old_password_rejected_new_accepted",
+        "result": "passed"
+      },
+      {
+        "name": "logout",
+        "result": "passed"
+      },
+      {
+        "name": "unauthenticated_projects_redirect",
+        "result": "passed",
+        "detail": "redirects to /login?redirect=/projects"
+      },
+      {
+        "name": "login_returns_to_projects",
+        "result": "passed"
+      },
+      {
+        "name": "mobile_login_layout",
+        "result": "passed",
+        "detail": "390x844 DPR2; no horizontal overflow; login button visible"
+      },
+      {
+        "name": "light_theme_login",
+        "result": "passed",
+        "detail": "toggle works; no horizontal overflow"
+      },
+      {
+        "name": "first_run_uninitialized_state",
+        "result": "passed",
+        "detail": "empty DB server: login page shows 登录账号尚未初始化 + CLI command; inputs and submit disabled; status false"
+      }
+    ],
+    "notes": "Expected 401/403 network log entries from gate/CSRF checks; no uncaught page exceptions",
+    "screenshots": [
+      "docs/images/ui-login-2026-12-29.png",
+      "docs/images/ui-login-mobile-2026-12-29.png",
+      "docs/images/ui-auth-chat-2026-12-29.png"
+    ]
+  },
+  "independent_review": {
+    "status": "findings addressed; verification follow-up requested",
+    "findings": [
+      {
+        "severity": "high",
+        "issue": "改密/重置的哈希更新与删除会话分属两个事务，且并发登录可能在校验旧密码后于重置完成后写入新会话",
+        "resolution": "增加 credential_version；update_password 单事务更新哈希+递增版本+删全部会话；登录用 create_session_if_version 校验版本后建会话；validate_session 校验版本；改密使用 expected_version 乐观并发控制；新增单元/集成测试"
+      },
+      {
+        "severity": "high",
+        "issue": "超大请求体可能在鉴权/解析前被读取，未认证请求可造成 DoS",
+        "resolution": "新增 ASGI BodySizeLimitMiddleware：认证路径 16 KiB、其它接口 upload_max_bytes+2 MiB；Content-Length 直接 413，chunked 写请求最多缓冲至上限；新增 Content-Length/chunked 测试"
+      },
+      {
+        "severity": "medium",
+        "issue": "登录限流先检查后计数非原子，并发可绕过；活跃键无上限",
+        "resolution": "LoginThrottle.begin() 验证前原子预占、成功 reset、非凭据错误 release；max_keys=4096 满时清过期并淘汰最早键；登录/改密均接入；补原子预占与上限单测"
+      }
+    ],
+    "verified_ok_by_reviewer": [
+      "根路径与 /api、projects/skills、/docs、/openapi.json 均受门禁",
+      "CSRF 覆盖流式、multipart、DELETE、退出、改密、Key；无 CORS 时 Origin 非必需",
+      "Cookie HttpOnly/Secure(生产)/SameSite=Lax；scrypt；DB 只存令牌哈希；422 去 input",
+      "前端守卫、401 处理、redirect 安全、无敏感浏览器存储",
+      "部署切换与回滚顺序正确；旧 ADMIN_TOKEN 忽略、无默认密码"
+    ],
+    "packaging_note": "package_release.py 只收集 git ls-files；必须完整提交全部文件后在干净工作区打包，禁止用 --allow-dirty 绕过",
+    "residual": [
+      "分布式/大量 IP 攻击仍可绕过按 IP 限流；无限流全局账号锁；并发登录仍可能占用线程池等待 scrypt 槽位",
+      "未做第三方渗透测试、真实线上 HTTPS/Caddy 切换、恢复演练与分布式压测"
+    ]
+  },
+  "artifacts": [
+    "docs/security-audit-2026-12-29-single-account-auth.md",
+    "docs/单账号登录上线与服务器部署步骤.md",
+    "docs/images/ui-login-2026-12-29.png",
+    "docs/images/ui-login-mobile-2026-12-29.png",
+    "docs/images/ui-auth-chat-2026-12-29.png"
+  ]
+}
