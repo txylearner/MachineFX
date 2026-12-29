@@ -4,7 +4,7 @@
 第 2～7 次的演进（CLI → FastAPI → SQLite → ORM → Vue → 提交板）保留在仓库历史里。
 答辩前又加上了 **P0 项目交付工作台**：一项目一问题、版本化 Skill、运行台账、确定性检查与可解压交付包。
 
-2026-12-29 新增 **单账号登录门禁（方案 A）**：不开放注册；唯一账号由服务器 CLI 创建/重置；登录后才能访问会话、文件、项目、交付包与接口文档；生产环境用应用登录替代 Basic Auth 与旧的 `X-Admin-Token`。
+2026-12-29 新增 **单账号登录门禁（方案 A，PR #33）**：不开放注册；唯一账号由服务器 CLI 创建/重置；登录后才能访问会话、文件、项目、交付包与接口文档；生产环境用应用登录替代 Basic Auth 与旧的 `X-Admin-Token`。
 
 - `backend/`：FastAPI + SQLAlchemy + SQLite；`search_web` 搜索工具、`POST /agent` 最多 5 轮的循环，以及四个 Office/PDF 文档生成工具；支持 5 个供应商（4 家云端 + 本地 Ollama）；本地 R1 走应用层受约束 JSON 工具适配器（非原生 tool calling）
 - `frontend/`：Vue 3 + Vite + Vue Router + Pinia + Naive UI；`/login`、`/chat/:sessionId?`、`/about`、`/projects`、`/projects/:id` 与 404 页
@@ -236,7 +236,7 @@ python -m pytest -q          # 215 条，全部离线（假模型 + 替身搜索
 | 分支/版本 | 内容 |
 | --- | --- |
 | `main`（`cb1cd42`） | 合入 PR #32：本地 Ollama、R1 受约束 JSON 适配器、FAIL/无交付物导出保护、部署脚本 LF 修复、199 项测试 |
-| `feat/single-account-login`（**本次分支**） | 单账号登录门禁、登录页与路由守卫、CSRF/限流/会话、账号 CLI、受保护文档、部署脚本与文档；测试 215 项；**尚未合并/尚未部署线上** |
+| `feat/single-account-login`（**本次分支，PR #33**：<https://github.com/txylearner/MachineFX/pull/33>） | 单账号登录门禁、登录页与路由守卫、CSRF/限流/会话、账号 CLI、受保护文档、部署脚本与文档；测试 215 项；**尚未合并/尚未部署线上** |
 | 线上上一版 | 按上游记录为 `52d8bcc`（含本地 Ollama 通道；PR #32 合并后的 `cb1cd42` 以文档/合并记录为主）；本次登录门禁需按上线步骤另行部署 |
 
 历史分支：`feat/agent-loop`、`feat/vue-ui`、`feat/multi-provider`、`feat/local-ollama`（PR #32 已合并）。
